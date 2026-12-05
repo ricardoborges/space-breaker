@@ -19,7 +19,6 @@ const PADDLE_W_BASE := 140.0
 const PADDLE_STEP := 25.0          # crescimento por power-up de expansão
 const EXPAND_MAX := 4
 const EXPAND_MIN := -2
-const EXPAND_DECAY := 10.0         # segundos até perder um nível de expansão
 const PADDLE_GROW_SPEED := 45.0    # px/s — cresce devagar
 const BALL_R := 12.0
 const BALL_SPEED_BASE := 600.0
@@ -147,14 +146,16 @@ const POWERUPS := {
 }
 const TIMER_MAX := {"slow": POWERUP_TIME, "laser": POWERUP_TIME, "fire": POWERUP_TIME * 0.7, "magnet": MAGNET_TIME, "speed": 10.0}
 const SPEED_MULT := 1.4            # turbo: bola mais rápida (e pontos em dobro)
-const MAX_LIVES := 5
+const MAX_LIVES := 5              # vidas = continues
+const BALLS_PER_LIFE := 3         # bolas extras a cada vida
 const LASER_BOLTS := ["bolt_blue", "bolt_purple", "bolt_red"]
 
 var state: State = State.TITLE
 var prev_state: State = State.READY
 var score := 0
 var best := 0
-var lives := 3
+var lives := 3                 # continues: ao acabar as bolas, gasta uma e recomeça a fase
+var balls_left := BALLS_PER_LIFE  # bolas da vida atual (perder a bola gasta uma)
 var level := 0
 var combo := 0
 
@@ -173,7 +174,6 @@ var timers := {"slow": 0.0, "laser": 0.0, "fire": 0.0, "magnet": 0.0, "speed": 0
 var laser_level := 0
 var laser_cd := 0.0
 var expand_level := 0
-var expand_decay := 0.0
 var shield := false
 var enemy_cd := 0.0
 var in_boss := false           # luta de chefe depois de cada 3 fases
@@ -313,6 +313,8 @@ func _build_layers() -> void:
 func _new_game() -> void:
 	score = 0
 	lives = 3
+	balls_left = BALLS_PER_LIFE
+	expand_level = 0
 	level = 0
 	in_boss = false
 	life_taken.clear()
@@ -346,23 +348,25 @@ func _life_key() -> String:
 
 
 ## keep_powers: o laser ativo acompanha o jogador para a próxima fase (não ao recomeçar).
-func _load_level(keep_powers := true) -> void:
+func _load_level(keep_powers := true, retry := false) -> void:
 	bricks.clear()
 	var keep_laser := laser_level if keep_powers else 0
 	var keep_laser_t: float = timers.laser if keep_powers else 0.0
+	var keep_expand := expand_level if keep_powers else 0
 	if autoplay:
 		print("load nivel %d chefe=%s vidas=%d" % [level + 1, in_boss, lives])
 	boss = null
 	life_offered = false
 	life_cd = randf_range(15.0, 30.0)
 	if _is_boss_level():
-		boss = BossScript.new(self, (level + 1) / 3)
-		music_cur = ""  # força recomeçar a trilha do chefe em sincronia com a entrada
-		expand_level = 0
+		boss = BossScript.new(self, (level + 1) / 3, retry)
+		if not retry:
+			music_cur = ""  # força recomeçar a trilha do chefe em sincronia com a entrada
+			_play("boss_alarm")
 		_reset_ball()
 		laser_level = keep_laser
 		timers.laser = keep_laser_t
-		_play("boss_alarm")
+		expand_level = keep_expand
 		return
 	var layout: Array = LEVELS[level % LEVELS.size()]
 	var bw := (W - 2.0 * SIDE - (COLS + 1) * BRICK_GAP) / COLS
@@ -381,10 +385,10 @@ func _load_level(keep_powers := true) -> void:
 				"rect": rect, "hp": hp, "max_hp": hp, "type": c, "flash": 0.0,
 				"spawn": -(row * 0.07 + col * 0.03), "chip": 0,
 			})
-	expand_level = 0
 	_reset_ball()
 	laser_level = keep_laser
 	timers.laser = keep_laser_t
+	expand_level = keep_expand
 
 
 func _reset_ball() -> void:
@@ -396,8 +400,7 @@ func _reset_ball() -> void:
 	for k in timers:
 		timers[k] = 0.0
 	laser_level = 0
-	expand_level = mini(expand_level, 0)
-	expand_decay = EXPAND_DECAY
+	expand_level = 0  # o tamanho da raquete só se perde junto com a bola
 	shield = false
 	combo = 0
 	enemy_cd = _enemy_interval() + 5.0
@@ -763,12 +766,7 @@ func _update_layout(vp: Vector2) -> void:
 
 
 func _update_paddle_size(delta: float) -> void:
-	# expansão em degraus: cada nível perde força com o tempo, e a largura anima devagar
-	if expand_level != 0 and state == State.PLAYING:
-		expand_decay -= delta
-		if expand_decay <= 0.0:
-			expand_level -= signi(expand_level)
-			expand_decay = EXPAND_DECAY
+	# expansão em degraus, perene até perder a bola; a largura anima devagar
 	var target_w := PADDLE_W_BASE + expand_level * PADDLE_STEP
 	paddle_w = move_toward(paddle_w, target_w, PADDLE_GROW_SPEED * delta)
 	_clamp_paddle()
@@ -1013,7 +1011,8 @@ func _lose_life() -> void:
 			boss.on_life_lost()
 		_reset_ball()
 		return
-	lives -= 1
+	# perdeu a bola (caiu ou foi atingido): gasta uma bola extra
+	balls_left -= 1
 	shake = 14.0
 	if opt.vibe:
 		Input.vibrate_handheld(120)
@@ -1021,17 +1020,22 @@ func _lose_life() -> void:
 	_anim("expl_l", Vector2(paddle_x, PADDLE_Y), 260.0, 0.7)
 	if boss != null:
 		boss.on_life_lost()
+	if balls_left > 0:
+		# continua a mesma fase, com os blocos que restam
+		_reset_ball()
+		_popup(Vector2(W / 2.0, H * 0.5), "BOLA PERDIDA", Color("ff8fa3"))
+		return
+	# acabaram as bolas: gasta uma vida (continue) e recomeça a fase
+	lives -= 1
 	if lives <= 0:
 		state = State.GAME_OVER
 		enemies.clear()
 		portals.clear()
 		_record_score()
-	elif boss != null:
-		_reset_ball()
-	else:
-		# perdeu: joga a mesma fase de novo, do começo
-		_load_level(false)
-		_popup(Vector2(W / 2.0, H * 0.45), "TENTE DE NOVO", Color("ffd166"))
+		return
+	balls_left = BALLS_PER_LIFE
+	_load_level(false, true)
+	_popup(Vector2(W / 2.0, H * 0.45), "-1 VIDA · FASE REINICIADA", Color("ffd166"))
 
 
 # ================================================================ power-ups
@@ -1073,12 +1077,10 @@ func _apply_powerup(kind: String, at: Vector2) -> void:
 	match kind:
 		"expand":
 			expand_level = mini(expand_level + 1, EXPAND_MAX)
-			expand_decay = EXPAND_DECAY
 			_popup(at, "EXPANDIR +%d" % maxi(expand_level, 0) if expand_level > 0 else "EXPANDIR", col)
 			_anim("chevron", above, 56.0, 0.7, Vector2.ZERO, Vector2(0, -90))
 		"skull":
 			expand_level = maxi(expand_level - 1, EXPAND_MIN)
-			expand_decay = EXPAND_DECAY
 			_popup(at, "ENCOLHER", col)
 			_anim("expl_s", at, 90.0, 0.4)
 			_play("lose", 1.6)
@@ -1689,16 +1691,22 @@ func _draw_hud() -> void:
 	if boss != null:
 		boss.draw_hud(ci, state == State.READY)
 
-	# vidas (canto inferior esquerdo)
+	# bolas extras e vidas (canto inferior esquerdo)
+	var hy := H - safe_bottom - 64
+	for i in BALLS_PER_LIFE:
+		var mod := Color.WHITE if i < balls_left else Color(1, 1, 1, 0.18)
+		ci.draw_texture_rect(tex.ball_silver, Rect2(SIDE + 14 + i * 34, hy, 28, 28), false, mod)
+	var hx := SIDE + 14 + BALLS_PER_LIFE * 34 + 18
+	ci.draw_rect(Rect2(hx - 10, hy + 2, 2, 24), Color(0.5, 0.8, 1.0, 0.3))
 	for i in lives:
-		ci.draw_texture_rect(tex.ball_silver, Rect2(SIDE + 14 + i * 34, H - safe_bottom - 64, 28, 28), false)
+		_draw_heart(ci, Vector2(hx + 13 + i * 30, hy + 15), 12.0)
 
 	# power-ups ativos (canto inferior direito)
 	var x := W - SIDE - 14 - 44
 	var items: Array = []  # [icon, fração da barra (-1 = sem barra), rótulo]
 	if expand_level != 0:
 		var icon := "expand" if expand_level > 0 else "skull"
-		items.append([icon, expand_decay / EXPAND_DECAY, "%+d" % expand_level])
+		items.append([icon, -1.0, "%+d" % expand_level])
 	for k in TIMER_MAX:
 		if timers[k] > 0.0:
 			var label := "x%d" % laser_level if k == "laser" else ""
@@ -1753,6 +1761,15 @@ func _draw_hud() -> void:
 		State.GAME_OVER:
 			var sub := "NOVO RECORDE!  %06d" % score if score >= best and score > 0 else "pontos %06d" % score
 			_draw_menu("FIM DE JOGO", sub)
+
+
+func _draw_heart(ci: CanvasItem, c: Vector2, r: float) -> void:
+	var col := Color(1.0, 0.25, 0.4)
+	ci.draw_texture_rect(glow_tex, Rect2(c - Vector2.ONE * r * 2.4, Vector2.ONE * r * 4.8), false, Color(1.0, 0.2, 0.35, 0.35))
+	ci.draw_circle(c + Vector2(-r * 0.48, -r * 0.25), r * 0.55, col)
+	ci.draw_circle(c + Vector2(r * 0.48, -r * 0.25), r * 0.55, col)
+	ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 1.0, -r * 0.05), c + Vector2(r * 1.0, -r * 0.05), c + Vector2(0, r * 0.95)]), col)
+	ci.draw_circle(c + Vector2(-r * 0.5, -r * 0.4), r * 0.18, Color(1, 0.8, 0.85, 0.8))
 
 
 func _draw_title() -> void:

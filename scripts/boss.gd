@@ -64,7 +64,11 @@ var introduced := false     # já começou a luta (alerta só na entrada)
 var projs: Array = []        # {pos, vel, t}
 
 
-func _init(game, boss_tier: int) -> void:
+var quick := false           # nova tentativa: entrada curta, sem a cena de 10 s
+
+
+func _init(game, boss_tier: int, retry := false) -> void:
+	quick = retry
 	g = game
 	tier = boss_tier
 	idx = (tier - 1) % DEFS.size()
@@ -178,6 +182,16 @@ func tick(delta: float) -> void:
 ## 10 s de tensão: desce, ergue o escudo, varre a tela disparando, carrega e ruge.
 ## Nada aqui fere o jogador; a bola só pode ser lançada no fim.
 func _cinematic(delta: float) -> void:
+	if quick:
+		# nova tentativa: só desce até a posição e a luta recomeça
+		intro_t += delta
+		var kq := 1.0 - pow(1.0 - minf(intro_t / 1.6, 1.0), 3.0)
+		pos = Vector2(g.W / 2.0, lerpf(g.TOP - 240.0, _home_y(), kq))
+		target = pos
+		if intro_t >= 1.6:
+			intro = 1.0
+			intro_t = INTRO_TIME + 2.0  # sem "LUTE!"
+		return
 	intro_t += delta
 	intro = minf(1.0, intro_t / INTRO_TIME)
 	shield_t = maxf(0.0, shield_t - delta)
@@ -805,7 +819,7 @@ func draw_hud(ci: CanvasItem, intro_alert: bool) -> void:
 		var k := (intro_t - INTRO_TIME) / 1.2
 		ci.draw_string_outline(g.font_bold, Vector2(0, g.H * 0.45 + 20.0), "LUTE!", HORIZONTAL_ALIGNMENT_CENTER, g.W, 64, 10, Color(0, 0, 0, 0.7 * (1.0 - k)))
 		ci.draw_string(g.font_bold, Vector2(0, g.H * 0.45 + 20.0), "LUTE!", HORIZONTAL_ALIGNMENT_CENTER, g.W, 64, Color(1.0, 0.85, 0.3, 1.0 - k))
-	if intro_alert and intro < 1.0:
+	if intro_alert and intro < 1.0 and not quick:
 		var a := 0.6 + 0.4 * sin(t * 6.0)
 		var yy: float = g.H * 0.45
 		ci.draw_rect(Rect2(0, yy - 46.0, g.W, 92.0), Color(0.5, 0.0, 0.05, 0.35 * a))
