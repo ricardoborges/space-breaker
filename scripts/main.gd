@@ -16,10 +16,11 @@ var PADDLE_Y := 1100.0       # ancorada no rodapé
 const PADDLE_H := 22.0
 const PADDLE_DRAW_H := 30.0
 const PADDLE_W_BASE := 140.0
-const PADDLE_STEP := 25.0          # crescimento por power-up de expansão
-const EXPAND_MAX := 4
+const PADDLE_STEP := 70.0          # crescimento por power-up de expansão (+50% do tamanho inicial)
+const PADDLE_SHRINK_STEP := 28.0   # encolhimento por caveira
+const EXPAND_MAX := 4              # 140 + 4 x 70 = 420 px = 3x o tamanho inicial
 const EXPAND_MIN := -2
-const PADDLE_GROW_SPEED := 45.0    # px/s — cresce devagar
+const PADDLE_GROW_SPEED := 110.0   # px/s — anima o crescimento
 const BALL_R := 12.0
 const BALL_SPEED_BASE := 600.0
 const BALL_SPEED_MAX := 1050.0
@@ -63,7 +64,7 @@ const STONE_STAGES := ["brick_stone3", "brick_stone2", "brick_stone1"]  # índic
 const ARMOR_STAGES := ["armor_0", "armor_1", "armor_2", "armor_3"]
 
 const LEVELS := [
-	[
+	[  # 1
 		"........",
 		"bbbbbbbb",
 		"cccccccc",
@@ -71,7 +72,21 @@ const LEVELS := [
 		"gggggggg",
 		"llllllll",
 	],
-	[
+	[  # 2
+		"...yy...",
+		"..oyyo..",
+		".oooooo.",
+		"rrrrrrrr",
+		"kkkkkkkk",
+	],
+	[  # 3
+		"pppppppp",
+		"v.v..v.v",
+		"bbbbbbbb",
+		"c.cSSc.c",
+		"tttttttt",
+	],
+	[  # 4
 		"...yy...",
 		"..oyyo..",
 		".roooor.",
@@ -79,32 +94,40 @@ const LEVELS := [
 		".kkkkkk.",
 		"..k..k..",
 	],
-	[
-		"vvvvvvvv",
-		"p#pppp#p",
-		"pSppppSp",
+	[  # 5
+		"gggggggg",
+		"lSllllSl",
+		"tttttttt",
+		"cSccccSc",
 		"bbbbbbbb",
-		"A..AA..A",
-		"cccccccc",
+		".pppppp.",
 	],
-	[
-		"bpbpbpbp",
-		"pbpbpbpb",
-		"S.S.S.S.",
-		".S.S.S.S",
-		"oyoyoyoy",
-		"AA....AA",
+	[  # 6
+		"bbbbbbbb",
+		"#cccccc#",
+		"tttttttt",
+		"g#gggg#g",
+		"llllllll",
+		"yyyyyyyy",
 	],
-	[
+	[  # 7
+		"S.S..S.S",
+		"rrrrrrrr",
+		"oSooooSo",
+		"yyyyyyyy",
+		"SyS..SyS",
+		"kkkkkkkk",
+	],
+	[  # 8
 		"...SS...",
 		"..SrrS..",
 		".SryyrS.",
 		"SrybbyrS",
 		".SryyrS.",
 		"..SrrS..",
-		"...AA...",
+		"...bb...",
 	],
-	[
+	[  # 9
 		"#cccccc#",
 		"#tSSSSt#",
 		"#tggggt#",
@@ -113,7 +136,102 @@ const LEVELS := [
 		"#.oooo.#",
 		"#A....A#",
 	],
-	[
+	[  # 10
+		"vvvvvvvv",
+		"p#pppp#p",
+		"pSppppSp",
+		"bbbbbbbb",
+		"A..AA..A",
+		"cccccccc",
+	],
+	[  # 11
+		"#yyyyyy#",
+		"#SAAAAS#",
+		"#oooooo#",
+		"#rSSSSr#",
+		"#kkkkkk#",
+		"#......#",
+		"##.SS.##",
+	],
+	[  # 12
+		"bpbpbpbp",
+		"pbpbpbpb",
+		"S.S.S.S.",
+		".S.S.S.S",
+		"oyoyoyoy",
+		"AA....AA",
+	],
+	[  # 13
+		"SSSSSSSS",
+		"rrrrrrrr",
+		"kAkkkkAk",
+		"oooooooo",
+		"ySyyyySy",
+		"........",
+		"ss.ss.ss",
+	],
+	[  # 14
+		"gggggggg",
+		"lSlSlSlS",
+		"SlSlSlSl",
+		"tttttttt",
+		"#A#..#A#",
+		"cccccccc",
+		"bbbbbbbb",
+	],
+	[  # 15
+		"rrrrrrrr",
+		"#SSSSSS#",
+		"kkkkkkkk",
+		"#oAooAo#",
+		"yyyyyyyy",
+		"#SSSSSS#",
+		"ssssssss",
+	],
+	[  # 16
+		"A.A..A.A",
+		"cccccccc",
+		"S#SSSS#S",
+		"bbbbbbbb",
+		"vvvvvvvv",
+		"pAppppAp",
+	],
+	[  # 17
+		"SSS..SSS",
+		"SAS..SAS",
+		"SSS..SSS",
+		"pppppppp",
+		"vvAvvAvv",
+		"bbbbbbbb",
+		"#..##..#",
+	],
+	[  # 18
+		"S#....#S",
+		"SAyyyyAS",
+		".AorroA.",
+		".AorroA.",
+		"SAyyyyAS",
+		"S#....#S",
+	],
+	[  # 19
+		"S.S.S.S.",
+		"cAcAcAcA",
+		".S.S.S.S",
+		"AtAtAtAt",
+		"S.S.S.S.",
+		"gggggggg",
+		"##....##",
+	],
+	[  # 20
+		"#S#SS#S#",
+		"AyyyyyyA",
+		"AoSooSoA",
+		"AyyyyyyA",
+		"#S#..#S#",
+		"rrrrrrrr",
+		"SSSSSSSS",
+	],
+	[  # 21
 		"AAAAAAAA",
 		"AvvvvvvA",
 		"AvSSSSvA",
@@ -121,18 +239,95 @@ const LEVELS := [
 		"A......A",
 		"..cccc..",
 	],
-	[
-		"S#....#S",
-		"SAyyyyAS",
-		".AorroA.",
-		".AorroA.",
-		"SAyyyyAS",
-		"S#....#S",
+	[  # 22
+		"A.A.A.A.",
+		".S.S.S.S",
+		"rArArArA",
+		"SoSoSoSo",
+		"yAyAyAyA",
+		"SSSSSSSS",
+		"kkkkkkkk",
+	],
+	[  # 23
+		"..SAAS..",
+		".SAyyAS.",
+		"SAyrryAS",
+		"AyrkkryA",
+		"SAyrryAS",
+		".SAyyAS.",
+		"..SAAS..",
+		"#......#",
+	],
+	[  # 24
+		"AAAAAAAA",
+		"SSSSSSSS",
+		"bbbbbbbb",
+		"cccccccc",
+		"SSSSSSSS",
+		"tttttttt",
+		"A#A..A#A",
+	],
+	[  # 25
+		"SASASASA",
+		"ASASASAS",
+		"pppppppp",
+		"#vvvvvv#",
+		"SASASASA",
+		"bbbbbbbb",
+		"#..AA..#",
+	],
+	[  # 26
+		"..AAAA..",
+		".AppppA.",
+		"ApSvvSpA",
+		"ApvbbvpA",
+		"ApSvvSpA",
+		".AppppA.",
+		"..AAAA..",
+	],
+	[  # 27
+		"SASAASAS",
+		"AcSccScA",
+		"cttttttc",
+		"AgSggSgA",
+		"AAA..AAA",
+		"SSSSSSSS",
+		"llllllll",
+	],
+	[  # 28
+		"AAAAAAAA",
+		"A#SSSS#A",
+		"SAooooAS",
+		"SSSSSSSS",
+		"rAkrrkAr",
+		"SSSSSSSS",
+		"kkkkkkkk",
+	],
+	[  # 29
+		"SSSSSSSS",
+		"AAAAAAAA",
+		"SbSbSbSb",
+		"bASbbSAb",
+		"cScScScS",
+		"SAcSScAS",
+		"SSSSSSSS",
+		"#.#..#.#",
+	],
+	[  # 30
+		"S#AAAA#S",
+		"ASSSSSSA",
+		"AkSkkSkA",
+		"ASrrrrSA",
+		"SAoyyoAS",
+		"ASSSSSSA",
+		"#SAAAAS#",
+		"..S##S..",
 	],
 ]
 
 const POWERUPS := {
-	"expand": {"tex": "pu_expand", "color": Color("ffc300"), "weight": 3},
+	"expand": {"tex": "pu_expand", "color": Color("ffc300"), "weight": 4},
+	"gun": {"tex": "pu_gun", "color": Color("ffb000"), "weight": 2},  # canhão perene (a partir do nível 4)
 	"multi": {"tex": "pu_multi", "color": Color("4cc9f0"), "weight": 3},
 	"slow": {"tex": "pu_slow", "color": Color("48cae4"), "weight": 2},
 	"laser": {"tex": "pu_laser", "color": Color("ff2e63"), "weight": 3},
@@ -174,6 +369,7 @@ var popups: Array = []     # {pos, text, life, color}
 
 var timers := {"slow": 0.0, "laser": 0.0, "fire": 0.0, "magnet": 0.0, "speed": 0.0}
 var laser_level := 0
+var laser_perm := false        # canhão perene: só se perde junto com a bola
 var laser_cd := 0.0
 var expand_level := 0
 var shield := false
@@ -365,6 +561,7 @@ func _life_key() -> String:
 func _load_level(keep_powers := true, retry := false) -> void:
 	bricks.clear()
 	var keep_laser := laser_level if keep_powers else 0
+	var keep_perm := laser_perm and keep_powers
 	var keep_laser_t: float = timers.laser if keep_powers else 0.0
 	var keep_expand := expand_level if keep_powers else 0
 	if autoplay:
@@ -382,6 +579,7 @@ func _load_level(keep_powers := true, retry := false) -> void:
 			_play("boss_alarm")
 		_reset_ball()
 		laser_level = keep_laser
+		laser_perm = keep_perm
 		timers.laser = keep_laser_t
 		expand_level = keep_expand
 		return
@@ -404,6 +602,7 @@ func _load_level(keep_powers := true, retry := false) -> void:
 			})
 	_reset_ball()
 	laser_level = keep_laser
+	laser_perm = keep_perm
 	timers.laser = keep_laser_t
 	expand_level = keep_expand
 
@@ -417,7 +616,8 @@ func _reset_ball() -> void:
 	for k in timers:
 		timers[k] = 0.0
 	laser_level = 0
-	expand_level = 0  # o tamanho da raquete só se perde junto com a bola
+	laser_perm = false
+	expand_level = 0  # o tamanho da raquete e o canhão só se perdem junto com a bola
 	shield = false
 	combo = 0
 	enemy_cd = _enemy_interval() + 5.0
@@ -429,7 +629,7 @@ func _new_ball(pos: Vector2, vel: Vector2) -> Dictionary:
 
 
 func _ball_speed() -> float:
-	return minf(BALL_SPEED_BASE * (1.0 + 0.06 * level), BALL_SPEED_MAX)
+	return minf(BALL_SPEED_BASE * (1.0 + 0.025 * level), BALL_SPEED_MAX)  # sobe aos poucos até o nível 30
 
 
 func _launch() -> void:
@@ -706,7 +906,7 @@ func _process(delta: float) -> void:
 		for k in timers:
 			timers[k] = maxf(0.0, timers[k] - delta)
 		if timers.laser <= 0.0:
-			laser_level = 0
+			laser_level = 1 if laser_perm else 0
 		if timers.magnet <= 0.0:
 			_release_stuck()
 		var ball_dt := delta * (0.6 if timers.slow > 0.0 else 1.0) * (SPEED_MULT if timers.speed > 0.0 else 1.0)
@@ -784,7 +984,7 @@ func _update_layout(vp: Vector2) -> void:
 
 func _update_paddle_size(delta: float) -> void:
 	# expansão em degraus, perene até perder a bola; a largura anima devagar
-	var target_w := PADDLE_W_BASE + expand_level * PADDLE_STEP
+	var target_w := PADDLE_W_BASE + expand_level * (PADDLE_STEP if expand_level > 0 else PADDLE_SHRINK_STEP)
 	paddle_w = move_toward(paddle_w, target_w, PADDLE_GROW_SPEED * delta)
 	_clamp_paddle()
 
@@ -1009,17 +1209,27 @@ func _hit_brick(brick: Dictionary, source: String) -> void:
 func _random_powerup(exclude_special: bool) -> String:
 	var total := 0
 	for k in POWERUPS:
-		if exclude_special and (k == "mystery" or k == "skull"):
+		if not _powerup_allowed(k, exclude_special):
 			continue
 		total += POWERUPS[k].weight
 	var r := randi() % total
 	for k in POWERUPS:
-		if exclude_special and (k == "mystery" or k == "skull"):
+		if not _powerup_allowed(k, exclude_special):
 			continue
 		r -= POWERUPS[k].weight
 		if r < 0:
 			return k
 	return "expand"
+
+
+func _powerup_allowed(k: String, exclude_special: bool) -> bool:
+	if exclude_special and (k == "mystery" or k == "skull"):
+		return false
+	if k == "gun" and (level < 3 or laser_perm):  # canhão perene só a partir do nível 4
+		return false
+	if k == "expand" and expand_level >= EXPAND_MAX:
+		return false
+	return true
 
 
 func _lose_life() -> void:
@@ -1094,7 +1304,8 @@ func _apply_powerup(kind: String, at: Vector2) -> void:
 	match kind:
 		"expand":
 			expand_level = mini(expand_level + 1, EXPAND_MAX)
-			_popup(at, "EXPANDIR +%d" % maxi(expand_level, 0) if expand_level > 0 else "EXPANDIR", col)
+			var mult := (PADDLE_W_BASE + maxi(expand_level, 0) * PADDLE_STEP) / PADDLE_W_BASE
+			_popup(at, ("RAQUETE %sx" % String.num(mult, 1)) + (" (MÁX)" if expand_level >= EXPAND_MAX else "") if expand_level > 0 else "EXPANDIR", col)
 			_anim("chevron", above, 56.0, 0.7, Vector2.ZERO, Vector2(0, -90))
 		"skull":
 			expand_level = maxi(expand_level - 1, EXPAND_MIN)
@@ -1112,6 +1323,11 @@ func _apply_powerup(kind: String, at: Vector2) -> void:
 			timers.speed = 0.0
 			_popup(at, "CÂMERA LENTA", col)
 			_anim("freeze", above, 120.0, 0.6)
+		"gun":
+			laser_perm = true
+			laser_level = maxi(laser_level, 1)
+			_popup(at, "CANHÃO PERMANENTE", col)
+			_anim("expl_s", above, 80.0, 0.35)
 		"laser":
 			laser_level = mini(laser_level + 1, 3)
 			timers.laser = TIMER_MAX.laser
@@ -1193,14 +1409,14 @@ func _update_lasers(delta: float) -> void:
 # ================================================================ inimigos
 
 func _enemy_interval() -> float:
-	return maxf(9.0, 17.0 - level * 0.8) + randf_range(-2.0, 2.0)
+	return maxf(9.0, 18.0 - level * 0.3) + randf_range(-2.0, 2.0)
 
 
 func _update_enemies(delta: float) -> void:
 	# inimigos aparecem a partir do nível 2, saindo de portais
 	if level >= 1 and boss == null:
 		enemy_cd -= delta
-		var max_enemies := mini(1 + level / 3, 3)
+		var max_enemies := mini(1 + level / 10, 3)
 		if enemy_cd <= 0.0 and enemies.size() + portals.size() < max_enemies:
 			enemy_cd = _enemy_interval()
 			var lowest := BRICK_TOP
@@ -1737,6 +1953,8 @@ func _draw_hud() -> void:
 		if timers[k] > 0.0:
 			var label := "x%d" % laser_level if k == "laser" else ""
 			items.append([k, timers[k] / TIMER_MAX[k], label])
+	if laser_perm and timers.laser <= 0.0:
+		items.append(["gun", -1.0, ""])
 	if shield:
 		items.append(["shield", -1.0, ""])
 	for it in items:
