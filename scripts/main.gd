@@ -154,6 +154,8 @@ var state: State = State.TITLE
 var prev_state: State = State.READY
 var score := 0
 var best := 0
+var best_rush := 0            # recorde do modo só chefes
+var boss_rush := false
 var lives := 3                 # continues: ao acabar as bolas, gasta uma e recomeça a fase
 var balls_left := BALLS_PER_LIFE  # bolas da vida atual (perder a bola gasta uma)
 var level := 0
@@ -310,7 +312,11 @@ func _build_layers() -> void:
 
 # ================================================================ estado do jogo
 
-func _new_game() -> void:
+## rush: modo só chefes (enfrenta os chefes em sequência, sem as fases de blocos).
+## mode: -1 mantém o modo atual, 0 = campanha, 1 = só chefes.
+func _new_game(mode := -1) -> void:
+	if mode >= 0:
+		boss_rush = mode == 1
 	score = 0
 	lives = 3
 	balls_left = BALLS_PER_LIFE
@@ -326,6 +332,11 @@ func _new_game() -> void:
 			in_boss = true
 		if arg.begins_with("--level="):
 			level = maxi(0, arg.trim_prefix("--level=").to_int() - 1)
+		if arg == "--rush":
+			boss_rush = true
+	if boss_rush:
+		in_boss = true
+		level = 2  # chefe 1 = (level + 1) / 3
 	_load_level()
 
 
@@ -335,7 +346,10 @@ func _is_boss_level() -> bool:
 
 ## Próxima etapa: depois das fases 3, 6, 9... vem o chefe; depois do chefe, a fase seguinte.
 func _advance() -> void:
-	if not in_boss and (level + 1) % 3 == 0:
+	if boss_rush:
+		in_boss = true
+		level += 3  # próximo chefe
+	elif not in_boss and (level + 1) % 3 == 0:
 		in_boss = true
 	else:
 		in_boss = false
@@ -355,11 +369,14 @@ func _load_level(keep_powers := true, retry := false) -> void:
 	var keep_expand := expand_level if keep_powers else 0
 	if autoplay:
 		print("load nivel %d chefe=%s vidas=%d" % [level + 1, in_boss, lives])
+	var old_boss = boss
 	boss = null
 	life_offered = false
 	life_cd = randf_range(15.0, 30.0)
 	if _is_boss_level():
 		boss = BossScript.new(self, (level + 1) / 3, retry)
+		if retry:
+			boss.carry_over(old_boss)  # o chefe não se regenera quando o jogador perde uma vida
 		if not retry:
 			music_cur = ""  # força recomeçar a trilha do chefe em sincronia com a entrada
 			_play("boss_alarm")
@@ -510,10 +527,10 @@ func _menu_buttons() -> Array:
 				"main":
 					var y0 := H * 0.47
 					out.append(_btn("play", "JOGAR", "play", true, Rect2(150, y0, 420, 92)))
-					var defs := [["scores", "PLACAR", "trophy"], ["options", "OPÇÕES", "gear"],
+					var defs := [["rush", "MODO CHEFES", "crown"], ["scores", "PLACAR", "trophy"], ["options", "OPÇÕES", "gear"],
 						["credits", "CRÉDITOS", "info"], ["quit", "SAIR", "power"]]
 					for i in defs.size():
-						out.append(_btn(defs[i][0], defs[i][1], defs[i][2], false, Rect2(175, y0 + 116 + i * 86, 370, 70)))
+						out.append(_btn(defs[i][0], defs[i][1], defs[i][2], false, Rect2(175, y0 + 108 + i * 76, 370, 64)))
 				"options":
 					var py := _panel_top()
 					var bm := _btn("opt_music", "MÚSICA", "", false, Rect2(130, py + 100, 460, 70))
@@ -587,8 +604,8 @@ func _button_at(p: Vector2) -> String:
 func _menu_action(id: String) -> void:
 	_play("paddle")
 	match id:
-		"play":
-			_new_game()
+		"play", "rush":
+			_new_game(1 if id == "rush" else 0)
 			state = State.READY
 			_play("power")
 		"scores", "options", "credits":
@@ -613,7 +630,7 @@ func _menu_action(id: String) -> void:
 			if state == State.PAUSED:
 				_record_score()
 			_save_best()
-			_new_game()
+			_new_game(0)
 			menu_screen = "main"
 			state = State.TITLE
 
@@ -1350,6 +1367,7 @@ func _load_best() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load("user://save.cfg") == OK:
 		best = cfg.get_value("score", "best", 0)
+		best_rush = cfg.get_value("score", "best_rush", 0)
 		top_scores = cfg.get_value("score", "top", [])
 		for k in opt:
 			opt[k] = cfg.get_value("options", k, opt[k])
@@ -1357,18 +1375,26 @@ func _load_best() -> void:
 
 ## Salva recorde, placar e opções.
 func _save_best() -> void:
-	best = maxi(best, score)
+	if boss_rush:
+		best_rush = maxi(best_rush, score)
+	else:
+		best = maxi(best, score)
 	var cfg := ConfigFile.new()
 	cfg.set_value("score", "best", best)
+	cfg.set_value("score", "best_rush", best_rush)
 	cfg.set_value("score", "top", top_scores)
 	for k in opt:
 		cfg.set_value("options", k, opt[k])
 	cfg.save("user://save.cfg")
 
 
+func _cur_best() -> int:
+	return best_rush if boss_rush else best
+
+
 func _record_score() -> void:
 	last_rank = -1
-	if score > 0:
+	if score > 0 and not boss_rush:
 		top_scores.append(score)
 		top_scores.sort()
 		top_scores.reverse()
@@ -1686,7 +1712,7 @@ func _draw_hud() -> void:
 	ci.draw_arc(Vector2(cx, 61), 25, 0, TAU, 40, Color(0.4, 0.8, 1.0, 0.8), 2.0, true)
 	ci.draw_rect(Rect2(cx - 9, 50, 6, 22), bright)
 	ci.draw_rect(Rect2(cx + 3, 50, 6, 22), bright)
-	ci.draw_string(font, Vector2(0, 118), "RECORDE %06d" % maxi(best, score), HORIZONTAL_ALIGNMENT_CENTER, W, 13, Color(dim, 0.6))
+	ci.draw_string(font, Vector2(0, 118), "RECORDE %06d" % maxi(_cur_best(), score), HORIZONTAL_ALIGNMENT_CENTER, W, 13, Color(dim, 0.6))
 	ci.draw_set_transform(Vector2.ZERO)
 	if boss != null:
 		boss.draw_hud(ci, state == State.READY)
@@ -1752,14 +1778,16 @@ func _draw_hud() -> void:
 			var where := "chefe %02d" % ((level + 1) / 3) if in_boss else "nível %02d" % (level + 1)
 			_draw_menu("PAUSADO", "%s  •  pontos %06d" % [where, score])
 		State.LEVEL_CLEAR:
-			if in_boss:
+			if boss_rush:
+				_banner("CHEFE DERROTADO", "toque para o chefe %02d" % ((level + 1) / 3 + 1))
+			elif in_boss:
 				_banner("CHEFE DERROTADO", "toque para o nível %02d" % (level + 2))
 			elif (level + 1) % 3 == 0:
 				_banner("NÍVEL COMPLETO", "toque para enfrentar o chefe")
 			else:
 				_banner("NÍVEL COMPLETO", "toque para o próximo")
 		State.GAME_OVER:
-			var sub := "NOVO RECORDE!  %06d" % score if score >= best and score > 0 else "pontos %06d" % score
+			var sub := "NOVO RECORDE!  %06d" % score if score >= _cur_best() and score > 0 else "pontos %06d" % score
 			_draw_menu("FIM DE JOGO", sub)
 
 
@@ -1791,6 +1819,8 @@ func _draw_title() -> void:
 					ci.draw_rect(Rect2(r.position.x + 30, y - 32, r.size.x - 60, 42), Color(1.0, 0.5, 0.1, 0.15))
 				ci.draw_string(font_bold, Vector2(r.position.x + 60, y), "%dº" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, col)
 				ci.draw_string(font_bold, Vector2(r.position.x, y), "%06d" % top_scores[i], HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 60, 26, col)
+			if best_rush > 0:
+				ci.draw_string(font, Vector2(r.position.x, r.position.y + 110 + 5 * 46 + 20), "MODO CHEFES  %06d" % best_rush, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1.0, 0.6, 0.5, 0.9))
 		"options":
 			_draw_panel(ci, "OPÇÕES", 490.0)
 		"credits":
@@ -1808,8 +1838,11 @@ func _draw_title() -> void:
 				ci.draw_string(l[1], Vector2(r.position.x, r.position.y + 110 + i * 44), l[0], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, l[2], l[3])
 	for b in _menu_buttons():
 		_draw_button(ci, b)
-	if menu_screen == "main" and best > 0:
-		ci.draw_string(font, Vector2(0, H - safe_bottom - 36), "RECORDE %06d" % best, HORIZONTAL_ALIGNMENT_CENTER, W, 16, Color(0.55, 0.8, 1.0, 0.8))
+	if menu_screen == "main" and (best > 0 or best_rush > 0):
+		var rec := "RECORDE %06d" % best
+		if best_rush > 0:
+			rec += "   •   CHEFES %06d" % best_rush
+		ci.draw_string(font, Vector2(0, H - safe_bottom - 36), rec, HORIZONTAL_ALIGNMENT_CENTER, W, 16, Color(0.55, 0.8, 1.0, 0.8))
 
 
 ## Logo: cúpula neon, blocos, bola com rastro e título em duas cores.
@@ -1932,6 +1965,8 @@ func _draw_icon(ci: CanvasItem, icon: String, c: Vector2, col: Color) -> void:
 	match icon:
 		"play":
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-11, -15), c + Vector2(15, 0), c + Vector2(-11, 15)]), col)
+		"crown":
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-14, 10), c + Vector2(-14, -10), c + Vector2(-7, -1), c + Vector2(0, -14), c + Vector2(7, -1), c + Vector2(14, -10), c + Vector2(14, 10)]), col)
 		"trophy":
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-11, -14), c + Vector2(11, -14), c + Vector2(7, 2), c + Vector2(-7, 2)]), col)
 			ci.draw_arc(c + Vector2(-11, -7), 6, PI * 0.5, PI * 1.5, 12, col, 2.5)

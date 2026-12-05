@@ -75,7 +75,7 @@ func _init(game, boss_tier: int, retry := false) -> void:
 	loop = (tier - 1) / DEFS.size()
 	d = DEFS[idx]
 	diff = tier - 1
-	core_max = 10.0 + 4.0 * diff
+	core_max = 6.0 if diff == 0 else 10.0 + 4.0 * diff
 	charge_time = maxf(1.2, 1.9 - 0.25 * diff)
 	beam_cd = maxf(7.0, 12.0 - 1.5 * diff)
 	shield_cd = 8.0 - minf(diff, 2)
@@ -87,7 +87,7 @@ func _init(game, boss_tier: int, retry := false) -> void:
 
 func _build_turrets() -> void:
 	turrets.clear()
-	var hp := 3.0 + diff + stage
+	var hp := 2.0 if diff == 0 else 3.0 + diff + stage
 	var off: Vector2 = d.tur
 	for sx in [-1.0, 1.0]:
 		turrets.append({"off": Vector2(off.x * sx, off.y), "hp": hp, "max": hp, "flash": 0.0, "fire_t": 0.0})
@@ -333,8 +333,8 @@ func _update_beam(delta: float, aggr: float) -> void:
 		"":
 			if warp_phase != "" or shield_t > 0.0:
 				return
-			if diff == 0 and stage == 0:
-				return  # primeiro chefe só usa o raio depois de perder 1/3 da vida
+			if diff == 0:
+				return  # primeiro chefe não usa o raio
 			beam_cd -= delta * aggr
 			if beam_cd <= 0.0:
 				beam_phase = "aim"
@@ -382,14 +382,14 @@ func _raise_shield(dur: float) -> void:
 func _shoot() -> void:
 	var alive := _alive_turrets()
 	var aim := Vector2(g.paddle_x + randf_range(-50.0, 50.0), g.PADDLE_Y)
-	var spd := 210.0 + 30.0 * minf(diff, 5) + 35.0 * stage
+	var spd := 180.0 if diff == 0 else 210.0 + 30.0 * minf(diff, 5) + 35.0 * stage
 	if alive.is_empty():
 		# núcleo exposto: disparo direto do centro
-		shot_cd = maxf(1.8, 3.0 - 0.2 * diff)
+		shot_cd = 4.0 if diff == 0 else maxf(1.8, 3.0 - 0.2 * diff)
 		var o := pos + Vector2(0, d.ry * 0.6)
 		_fire(o, (aim - o).normalized() * spd)
 		return
-	shot_cd = maxf(1.4, 2.6 - 0.2 * diff)
+	shot_cd = 3.5 if diff == 0 else maxf(1.4, 2.6 - 0.2 * diff)
 	next_turret = (next_turret + 1) % alive.size()
 	var tu: Dictionary = alive[next_turret]
 	tu.fire_t = 0.4
@@ -440,7 +440,7 @@ func _spawn_barrier() -> void:
 	# abaixo da área por onde o chefe se move, para não sobrepor
 	var y := minf(_y_range().y + d.ry + 46.0, g.PADDLE_Y - 380.0)
 	var col_c := int((pos.x - g.SIDE) / (bw + g.BRICK_GAP))
-	var hp := clampi(stage + mini(diff, 1), 1, 3)
+	var hp := 1 if diff == 0 else clampi(stage + mini(diff, 1), 1, 3)
 	var made := 0
 	for col in range(col_c - 2, col_c + 2):
 		if col < 0 or col >= g.COLS:
@@ -454,6 +454,18 @@ func _spawn_barrier() -> void:
 		made += 1
 	if made > 0:
 		g._play("shield", 0.8)
+
+
+## Nova tentativa após perder uma vida: o chefe mantém o dano já sofrido.
+func carry_over(old) -> void:
+	if old == null or old.done or old.dying > 0.0:
+		return
+	core_hp = old.core_hp
+	stage = old.stage
+	for i in mini(turrets.size(), old.turrets.size()):
+		var ot: Dictionary = old.turrets[i]
+		turrets[i].hp = ot.hp
+		turrets[i].max = ot.max
 
 
 func on_life_lost() -> void:
@@ -583,8 +595,8 @@ func _damage_core(amount: float, at: Vector2) -> void:
 
 func _on_stage_up() -> void:
 	# se defende: repara as torretas, ergue o escudo e cria barreiras
-	# (o primeiro chefe só repara as torretas na fase crítica)
-	var repair := diff > 0 or stage >= 2
+	# (o primeiro chefe nunca repara as torretas)
+	var repair := diff > 0
 	if repair:
 		_build_turrets()
 	for tu in turrets:
