@@ -140,11 +140,14 @@ const POWERUPS := {
 	"fire": {"tex": "pu_fire", "color": Color("ff9f1c"), "weight": 2},
 	"shield": {"tex": "pu_shield", "color": Color("4895ef"), "weight": 2},
 	"magnet": {"tex": "pu_magnet", "color": Color("ff4d6d"), "weight": 3},
-	"life": {"tex": "pu_life", "color": Color("38b000"), "weight": 1},
+	"life": {"tex": "pu_life", "color": Color("38b000"), "weight": 0},  # só pelo item de vida da fase
+	"speed": {"tex": "pu_speed", "color": Color("ffd23f"), "weight": 2},
 	"skull": {"tex": "pu_skull", "color": Color("e63946"), "weight": 2},
 	"mystery": {"tex": "pu_mystery", "color": Color("4cc9f0"), "weight": 1},
 }
-const TIMER_MAX := {"slow": POWERUP_TIME, "laser": POWERUP_TIME, "fire": POWERUP_TIME * 0.7, "magnet": MAGNET_TIME}
+const TIMER_MAX := {"slow": POWERUP_TIME, "laser": POWERUP_TIME, "fire": POWERUP_TIME * 0.7, "magnet": MAGNET_TIME, "speed": 10.0}
+const SPEED_MULT := 1.4            # turbo: bola mais rápida (e pontos em dobro)
+const MAX_LIVES := 5
 const LASER_BOLTS := ["bolt_blue", "bolt_purple", "bolt_red"]
 
 var state: State = State.TITLE
@@ -166,13 +169,17 @@ var anims: Array = []      # {frames, pos, size, life, max_life, rot, vel}
 var particles: Array = []  # {pos, vel, life, max_life, color, size}
 var popups: Array = []     # {pos, text, life, color}
 
-var timers := {"slow": 0.0, "laser": 0.0, "fire": 0.0, "magnet": 0.0}
+var timers := {"slow": 0.0, "laser": 0.0, "fire": 0.0, "magnet": 0.0, "speed": 0.0}
 var laser_level := 0
 var laser_cd := 0.0
 var expand_level := 0
 var expand_decay := 0.0
 var shield := false
 var enemy_cd := 0.0
+var in_boss := false           # luta de chefe depois de cada 3 fases
+var life_taken := {}           # fases em que o jogador já pegou o item de vida
+var life_cd := 0.0
+var life_offered := false
 var autoplay := false          # depuração: raquete segue a bola (godot -- --autoplay)
 var boss = null                # chefe ativo (scripts/boss.gd) nas fases múltiplas de 3
 const BossScript := preload("res://scripts/boss.gd")
@@ -307,25 +314,47 @@ func _new_game() -> void:
 	score = 0
 	lives = 3
 	level = 0
+	in_boss = false
+	life_taken.clear()
 	# depuração: godot -- --level=3 começa direto num nível
 	for arg in OS.get_cmdline_user_args():
 		if arg == "--autoplay":
 			autoplay = true
+		if arg == "--boss":
+			in_boss = true
 		if arg.begins_with("--level="):
 			level = maxi(0, arg.trim_prefix("--level=").to_int() - 1)
 	_load_level()
 
 
 func _is_boss_level() -> bool:
-	return (level + 1) % 3 == 0
+	return in_boss
 
 
-func _load_level() -> void:
+## Próxima etapa: depois das fases 3, 6, 9... vem o chefe; depois do chefe, a fase seguinte.
+func _advance() -> void:
+	if not in_boss and (level + 1) % 3 == 0:
+		in_boss = true
+	else:
+		in_boss = false
+		level += 1
+	_load_level()
+
+
+func _life_key() -> String:
+	return ("B%d" if in_boss else "L%d") % level
+
+
+## keep_powers: o laser ativo acompanha o jogador para a próxima fase (não ao recomeçar).
+func _load_level(keep_powers := true) -> void:
 	bricks.clear()
-	# o laser ativo acompanha o jogador para a próxima fase
-	var keep_laser := laser_level
-	var keep_laser_t: float = timers.laser
+	var keep_laser := laser_level if keep_powers else 0
+	var keep_laser_t: float = timers.laser if keep_powers else 0.0
+	if autoplay:
+		print("load nivel %d chefe=%s vidas=%d" % [level + 1, in_boss, lives])
 	boss = null
+	life_offered = false
+	life_cd = randf_range(15.0, 30.0)
 	if _is_boss_level():
 		boss = BossScript.new(self, (level + 1) / 3)
 		music_cur = ""  # força recomeçar a trilha do chefe em sincronia com a entrada
@@ -335,8 +364,7 @@ func _load_level() -> void:
 		timers.laser = keep_laser_t
 		_play("boss_alarm")
 		return
-	# fases normais percorrem os layouts em ordem (pulando as de chefe)
-	var layout: Array = LEVELS[(level - (level + 1) / 3) % LEVELS.size()]
+	var layout: Array = LEVELS[level % LEVELS.size()]
 	var bw := (W - 2.0 * SIDE - (COLS + 1) * BRICK_GAP) / COLS
 	for row in layout.size():
 		var line: String = layout[row]
@@ -372,7 +400,7 @@ func _reset_ball() -> void:
 	expand_decay = EXPAND_DECAY
 	shield = false
 	combo = 0
-	enemy_cd = _enemy_interval() + 3.0
+	enemy_cd = _enemy_interval() + 5.0
 	state = State.READY
 
 
@@ -465,8 +493,7 @@ func _on_tap() -> void:
 		State.PAUSED:
 			state = prev_state
 		State.LEVEL_CLEAR:
-			level += 1
-			_load_level()
+			_advance()
 		State.GAME_OVER:
 			_new_game()
 
@@ -636,6 +663,8 @@ func _process(delta: float) -> void:
 		b.flash = maxf(0.0, b.flash - delta * 6.0)
 		b.spawn = minf(1.0, b.spawn + delta * 2.2)
 
+	if autoplay and state == State.LEVEL_CLEAR and fmod(time, 2.0) < delta:
+		_advance()
 	if autoplay and (state == State.PLAYING or state == State.READY):
 		if state == State.READY and fmod(time, 1.5) < delta:
 			_launch()
@@ -660,9 +689,10 @@ func _process(delta: float) -> void:
 			laser_level = 0
 		if timers.magnet <= 0.0:
 			_release_stuck()
-		var ball_dt := delta * (0.6 if timers.slow > 0.0 else 1.0)
+		var ball_dt := delta * (0.6 if timers.slow > 0.0 else 1.0) * (SPEED_MULT if timers.speed > 0.0 else 1.0)
 		_update_balls(ball_dt)
 		_update_powerups(delta)
+		_update_life_item(delta)
 		_update_lasers(delta)
 		_update_enemies(delta)
 		if boss != null and state == State.PLAYING:
@@ -937,7 +967,7 @@ func _hit_brick(brick: Dictionary, source: String) -> void:
 	combo += 1
 	var mult := 1 + combo / 4
 	var base_pts: int = 150 if brick.type == "A" else 10 * brick.max_hp
-	var pts: int = base_pts * mult
+	var pts: int = base_pts * mult * (2 if timers.speed > 0.0 else 1)
 	score += pts
 	_popup(center, "+%d" % pts if mult == 1 else "+%d x%d" % [pts, mult], info.color.lightened(0.4))
 	match brick.type:
@@ -996,11 +1026,28 @@ func _lose_life() -> void:
 		enemies.clear()
 		portals.clear()
 		_record_score()
-	else:
+	elif boss != null:
 		_reset_ball()
+	else:
+		# perdeu: joga a mesma fase de novo, do começo
+		_load_level(false)
+		_popup(Vector2(W / 2.0, H * 0.45), "TENTE DE NOVO", Color("ffd166"))
 
 
 # ================================================================ power-ups
+
+## Uma vez por fase desce um item de vida (no máximo 1 vida pega por fase).
+func _update_life_item(delta: float) -> void:
+	if life_offered or life_taken.has(_life_key()) or lives >= MAX_LIVES:
+		return
+	life_cd -= delta
+	if life_cd > 0.0:
+		return
+	life_offered = true
+	var at := Vector2(randf_range(90.0, W - 90.0), TOP + 40.0)
+	powerups.append({"pos": at, "kind": "life", "t": 0.0})
+	_anim("plus", at, 90.0, 0.6)
+
 
 func _update_powerups(delta: float) -> void:
 	var prect := _paddle_rect().grow(4.0)
@@ -1036,8 +1083,14 @@ func _apply_powerup(kind: String, at: Vector2) -> void:
 			_anim("expl_s", at, 90.0, 0.4)
 			_play("lose", 1.6)
 			return
+		"speed":
+			timers.speed = TIMER_MAX.speed
+			timers.slow = 0.0
+			_popup(at, "TURBO! PONTOS x2", col)
+			_anim("expl_s", above, 90.0, 0.35)
 		"slow":
 			timers.slow = TIMER_MAX.slow
+			timers.speed = 0.0
 			_popup(at, "CÂMERA LENTA", col)
 			_anim("freeze", above, 120.0, 0.6)
 		"laser":
@@ -1059,7 +1112,8 @@ func _apply_powerup(kind: String, at: Vector2) -> void:
 			_popup(at, "ESCUDO", col)
 			_anim("dome", Vector2(W / 2.0, SHIELD_Y), 0.0, 0.6, Vector2(W - 2 * SIDE, 90))
 		"life":
-			lives = mini(lives + 1, 6)
+			lives = mini(lives + 1, MAX_LIVES)
+			life_taken[_life_key()] = true
 			_popup(at, "+1 VIDA", col)
 			_anim("plus", above, 110.0, 0.7)
 		"multi":
@@ -1120,14 +1174,14 @@ func _update_lasers(delta: float) -> void:
 # ================================================================ inimigos
 
 func _enemy_interval() -> float:
-	return maxf(4.0, 10.0 - level * 0.7) + randf_range(-1.5, 1.5)
+	return maxf(9.0, 17.0 - level * 0.8) + randf_range(-2.0, 2.0)
 
 
 func _update_enemies(delta: float) -> void:
 	# inimigos aparecem a partir do nível 2, saindo de portais
 	if level >= 1 and boss == null:
 		enemy_cd -= delta
-		var max_enemies := mini(1 + level / 2, 4)
+		var max_enemies := mini(1 + level / 3, 3)
 		if enemy_cd <= 0.0 and enemies.size() + portals.size() < max_enemies:
 			enemy_cd = _enemy_interval()
 			var lowest := BRICK_TOP
@@ -1619,8 +1673,12 @@ func _draw_hud() -> void:
 	_draw_3slice(ci, tex.hud_bar, bar, 0.12)
 	ci.draw_string(font, Vector2(44, 70), "SCORE", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, dim)
 	ci.draw_string(font_bold, Vector2(130, 72), "%06d" % score, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, bright)
-	ci.draw_string(font, Vector2(W - 210, 70), "NÍVEL", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, dim)
-	ci.draw_string(font_bold, Vector2(W - 120, 72), "%02d" % (level + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, bright)
+	if in_boss:
+		ci.draw_string(font, Vector2(W - 210, 70), "CHEFE", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1.0, 0.45, 0.4, 0.9))
+		ci.draw_string(font_bold, Vector2(W - 120, 72), "%02d" % ((level + 1) / 3), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1.0, 0.7, 0.6))
+	else:
+		ci.draw_string(font, Vector2(W - 210, 70), "NÍVEL", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, dim)
+		ci.draw_string(font_bold, Vector2(W - 120, 72), "%02d" % (level + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, bright)
 	var cx := W / 2.0
 	ci.draw_circle(Vector2(cx, 61), 25, Color(0.1, 0.3, 0.6, 0.35))
 	ci.draw_arc(Vector2(cx, 61), 25, 0, TAU, 40, Color(0.4, 0.8, 1.0, 0.8), 2.0, true)
@@ -1683,9 +1741,15 @@ func _draw_hud() -> void:
 			if boss == null or boss.intro >= 1.0:
 				_banner("TOQUE PARA LANÇAR", "arraste para mover a raquete")
 		State.PAUSED:
-			_draw_menu("PAUSADO", "nível %02d  •  pontos %06d" % [level + 1, score])
+			var where := "chefe %02d" % ((level + 1) / 3) if in_boss else "nível %02d" % (level + 1)
+			_draw_menu("PAUSADO", "%s  •  pontos %06d" % [where, score])
 		State.LEVEL_CLEAR:
-			_banner("NÍVEL COMPLETO", "toque para o próximo")
+			if in_boss:
+				_banner("CHEFE DERROTADO", "toque para o nível %02d" % (level + 2))
+			elif (level + 1) % 3 == 0:
+				_banner("NÍVEL COMPLETO", "toque para enfrentar o chefe")
+			else:
+				_banner("NÍVEL COMPLETO", "toque para o próximo")
 		State.GAME_OVER:
 			var sub := "NOVO RECORDE!  %06d" % score if score >= best and score > 0 else "pontos %06d" % score
 			_draw_menu("FIM DE JOGO", sub)

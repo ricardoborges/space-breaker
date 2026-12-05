@@ -44,6 +44,8 @@ var move_cd := 2.0
 var shot_cd := 2.5
 var next_turret := 0
 var beam_cd := 7.0
+var diff := 0                # dificuldade: 0 no primeiro chefe, cresce a cada luta
+var charge_time := 1.2       # tempo de carga do raio (aviso para o jogador)
 var beam_phase := ""         # "" | aim | charge | fire
 var beam_t := 0.0
 var beam_x := 0.0
@@ -68,7 +70,11 @@ func _init(game, boss_tier: int) -> void:
 	idx = (tier - 1) % DEFS.size()
 	loop = (tier - 1) / DEFS.size()
 	d = DEFS[idx]
-	core_max = 16.0 + 4.0 * idx + 8.0 * loop
+	diff = tier - 1
+	core_max = 10.0 + 4.0 * diff
+	charge_time = maxf(1.2, 1.9 - 0.25 * diff)
+	beam_cd = maxf(7.0, 12.0 - 1.5 * diff)
+	shield_cd = 8.0 - minf(diff, 2)
 	core_hp = core_max
 	_build_turrets()
 	pos = Vector2(g.W / 2.0, g.TOP - 220.0)
@@ -77,7 +83,7 @@ func _init(game, boss_tier: int) -> void:
 
 func _build_turrets() -> void:
 	turrets.clear()
-	var hp := 4.0 + idx + 2.0 * loop + stage
+	var hp := 3.0 + diff + stage
 	var off: Vector2 = d.tur
 	for sx in [-1.0, 1.0]:
 		turrets.append({"off": Vector2(off.x * sx, off.y), "hp": hp, "max": hp, "flash": 0.0, "fire_t": 0.0})
@@ -223,9 +229,9 @@ func _cinematic(delta: float) -> void:
 			g._flash("muzzle", pos + off + Vector2(0, 12), 60.0, 0.12, false)
 			g._play("boss_shot")
 	if beam_phase == "charge":
-		beam_t = minf(1.2, beam_t + delta * 0.6)
+		beam_t = minf(charge_time, beam_t + delta * charge_time / 2.0)
 		beam_x = pos.x
-		g.shake = maxf(g.shake, 1.0 + 6.0 * beam_t / 1.2)
+		g.shake = maxf(g.shake, 1.0 + 6.0 * beam_t / charge_time)
 	pos = pos.lerp(target, 1.0 - exp(-3.0 * delta))
 	if intro >= 1.0:
 		beam_phase = ""
@@ -243,7 +249,7 @@ func update(delta: float) -> void:
 	if intro < 1.0:
 		return
 	introduced = true
-	var aggr := 1.0 + 0.35 * stage + 0.15 * loop
+	var aggr := (0.7 + 0.15 * minf(diff, 4)) * (1.0 + 0.25 * stage)
 
 	_update_warp(delta)
 	if warp_phase == "":
@@ -282,7 +288,7 @@ func _update_move(delta: float) -> void:
 	var he := _half_extent()
 	var yr := _y_range()
 	var nt := Vector2(randf_range(g.SIDE + he, g.W - g.SIDE - he), randf_range(yr.x, yr.y))
-	if stage >= 2 and randf() < 0.35:
+	if stage >= 2 and diff >= 1 and randf() < 0.35:
 		# crítico: teleporta
 		warp_phase = "out"
 		warp_t = 0.0
@@ -313,6 +319,8 @@ func _update_beam(delta: float, aggr: float) -> void:
 		"":
 			if warp_phase != "" or shield_t > 0.0:
 				return
+			if diff == 0 and stage == 0:
+				return  # primeiro chefe só usa o raio depois de perder 1/3 da vida
 			beam_cd -= delta * aggr
 			if beam_cd <= 0.0:
 				beam_phase = "aim"
@@ -328,7 +336,7 @@ func _update_beam(delta: float, aggr: float) -> void:
 		"charge":
 			beam_t += delta
 			beam_x = pos.x
-			if beam_t >= 1.2:
+			if beam_t >= charge_time:
 				beam_phase = "fire"
 				beam_t = 0.0
 				beam_hit = false
@@ -347,27 +355,27 @@ func _update_beam(delta: float, aggr: float) -> void:
 					return
 			if beam_t >= 0.9:
 				beam_phase = ""
-				beam_cd = randf_range(7.5, 9.5)
+				beam_cd = maxf(6.5, randf_range(9.5, 12.0) - diff)
 
 
 func _raise_shield(dur: float) -> void:
 	shield_t = dur
 	shield_in = 0.0
-	shield_cd = randf_range(8.0, 10.0) - stage
+	shield_cd = randf_range(8.0, 10.0) + maxf(0.0, 2.0 - diff) - stage
 	g._play("boss_shield")
 
 
 func _shoot() -> void:
 	var alive := _alive_turrets()
 	var aim := Vector2(g.paddle_x + randf_range(-50.0, 50.0), g.PADDLE_Y)
-	var spd := 290.0 + 45.0 * stage + 25.0 * loop
+	var spd := 210.0 + 30.0 * minf(diff, 5) + 35.0 * stage
 	if alive.is_empty():
 		# núcleo exposto: disparo direto do centro
-		shot_cd = 2.4
+		shot_cd = maxf(1.8, 3.0 - 0.2 * diff)
 		var o := pos + Vector2(0, d.ry * 0.6)
 		_fire(o, (aim - o).normalized() * spd)
 		return
-	shot_cd = 1.8
+	shot_cd = maxf(1.4, 2.6 - 0.2 * diff)
 	next_turret = (next_turret + 1) % alive.size()
 	var tu: Dictionary = alive[next_turret]
 	tu.fire_t = 0.4
@@ -375,7 +383,7 @@ func _shoot() -> void:
 	var o := pos + off + Vector2(0, 12)
 	var dir := (aim - o).normalized()
 	_fire(o, dir * spd)
-	if stage >= 2:
+	if stage >= 2 and diff >= 1:
 		_fire(o, dir.rotated(0.28) * spd)
 		_fire(o, dir.rotated(-0.28) * spd)
 
@@ -418,7 +426,7 @@ func _spawn_barrier() -> void:
 	# abaixo da área por onde o chefe se move, para não sobrepor
 	var y := minf(_y_range().y + d.ry + 46.0, g.PADDLE_Y - 380.0)
 	var col_c := int((pos.x - g.SIDE) / (bw + g.BRICK_GAP))
-	var hp := mini(1 + stage, 3)
+	var hp := clampi(stage + mini(diff, 1), 1, 3)
 	var made := 0
 	for col in range(col_c - 2, col_c + 2):
 		if col < 0 or col >= g.COLS:
@@ -561,15 +569,20 @@ func _damage_core(amount: float, at: Vector2) -> void:
 
 func _on_stage_up() -> void:
 	# se defende: repara as torretas, ergue o escudo e cria barreiras
-	_build_turrets()
+	# (o primeiro chefe só repara as torretas na fase crítica)
+	var repair := diff > 0 or stage >= 2
+	if repair:
+		_build_turrets()
 	for tu in turrets:
+		if not repair:
+			break
 		var off: Vector2 = tu.off
 		g._anim("warp", pos + off, 140.0, 0.5)
 	_raise_shield(2.5)
 	_spawn_barrier()
 	beam_cd = minf(beam_cd, 3.0)
 	g.shake = maxf(g.shake, 12.0)
-	g._popup(pos + Vector2(0, -40), "FASE %d — TORRETAS REPARADAS" % (stage + 1), Color("ff5d5d"))
+	g._popup(pos + Vector2(0, -40), ("FASE %d — TORRETAS REPARADAS" if repair else "FASE %d — ESCUDO ATIVADO") % (stage + 1), Color("ff5d5d"))
 	g._play("boss_alarm")
 
 
@@ -599,7 +612,7 @@ func _update_dying(delta: float) -> void:
 		print("boss %d derrotado em %.1fs" % [tier, t])
 	var bonus := 2500 * tier
 	g.score += bonus
-	g.lives = mini(g.lives + 1, 6)
+	g.lives = mini(g.lives + 1, g.MAX_LIVES)
 	g._popup(pos, "CHEFE DESTRUÍDO +%d" % bonus, Color("ffd166"))
 	g._popup(pos + Vector2(0, 44), "+1 VIDA", Color("7dffb0"))
 	g._anim("expl_l", pos, 460.0, 1.0)
@@ -627,7 +640,7 @@ func _body_tex() -> Array:
 	var ref: float = g.tex[p + "_idle_0"].get_width()
 	if beam_phase == "charge":
 		var n := _frames("charge")
-		return [g.tex["%s_charge_%d" % [p, clampi(int(beam_t / 1.2 * n), 0, n - 1)]], ref]
+		return [g.tex["%s_charge_%d" % [p, clampi(int(beam_t / charge_time * n), 0, n - 1)]], ref]
 	if beam_phase == "fire":
 		var n := _frames("attack")
 		var i := clampi(int(beam_t / 0.25 * n), 0, n - 1)
@@ -718,7 +731,7 @@ func draw_fx(ci: CanvasItem) -> void:
 	# raio: mira, carga e disparo
 	var y0: float = pos.y + d.ry * 0.5
 	if beam_phase == "aim" or beam_phase == "charge":
-		var k := beam_t / 1.2 if beam_phase == "charge" else 0.0
+		var k := beam_t / charge_time if beam_phase == "charge" else 0.0
 		var flick := 0.5 + 0.5 * sin(t * 40.0)
 		ci.draw_rect(Rect2(pos.x - 1.5, y0, 3.0, g.H - y0), Color(col, (0.12 + 0.3 * k) * flick))
 		var gs := 40.0 + 110.0 * k
