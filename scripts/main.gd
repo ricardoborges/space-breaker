@@ -521,7 +521,7 @@ var music_cur := "main"
 var music_fade := 1.0
 const MUSIC_DB := -9.0
 # ajuste de volume por efeito (sons muito frequentes ficam mais baixos)
-const SFX_DB := {"boss_shot": -8.0, "boss_shield": -4.0, "laser": -9.0, "wall": -6.0, "paddle": 4.0, "hit": -3.0, "metal": -4.0, "magnet": -3.0}
+const SFX_DB := {"boss_shot": -8.0, "boss_shield": -4.0, "laser": -9.0, "wall": -6.0, "paddle": -3.0, "hit": -3.0, "metal": -4.0, "magnet": -3.0}
 
 
 func _ready() -> void:
@@ -2297,8 +2297,6 @@ func _build_sounds() -> void:
 		var path := "res://assets/audio/sfx/%s.ogg" % k
 		if ResourceLoader.exists(path):
 			sfx[k] = load(path)
-	# limitador no Master: sons acima de 0 dB (ex.: raquete) não distorcem
-	AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
 	for i in 16:
 		var pl := AudioStreamPlayer.new()
 		add_child(pl)
