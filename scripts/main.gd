@@ -426,6 +426,7 @@ var lives := 3                 # continues: ao acabar as bolas, gasta uma e reco
 var balls_left := BALLS_PER_LIFE  # bolas da vida atual (perder a bola gasta uma)
 var level := 0
 var combo := 0
+var reach := 0                 # etapa mais longe alcançada na campanha (level * 2 + 1 se chefe)
 
 var bricks: Array = []     # {rect, hp, max_hp, type, flash, spawn, chip}
 var balls: Array = []      # {pos, vel, trail, stuck, off, speed}
@@ -620,15 +621,16 @@ func _build_layers() -> void:
 
 ## rush: modo só chefes (enfrenta os chefes em sequência, sem as fases de blocos).
 ## mode: -1 mantém o modo atual, 0 = campanha, 1 = só chefes.
-func _new_game(mode := -1) -> void:
+## from_stage: etapa onde começar (0 = fase 1; ver _stage()), usada por "continuar".
+func _new_game(mode := -1, from_stage := 0) -> void:
 	if mode >= 0:
 		boss_rush = mode == 1
 	score = 0
 	lives = 3
 	balls_left = BALLS_PER_LIFE
 	pp = [PP_NEW.duplicate(true), PP_NEW.duplicate(true)]
-	level = 0
-	in_boss = false
+	level = from_stage / 2
+	in_boss = from_stage % 2 == 1
 	life_taken.clear()
 	# depuração: godot -- --level=3 começa direto num nível
 	for arg in OS.get_cmdline_user_args():
@@ -644,6 +646,19 @@ func _new_game(mode := -1) -> void:
 		in_boss = true
 		level = 2  # chefe 1 = (level + 1) / 3
 	_load_level()
+
+
+## Etapa atual da campanha: cada fase vale 2 (a fase e o chefe que pode vir depois dela).
+func _stage() -> int:
+	return level * 2 + (1 if in_boss else 0)
+
+
+## Guarda a etapa mais longe alcançada (só campanha solo; fora modo chefes, rede e depuração).
+func _track_progress() -> void:
+	if mp or boss_rush or autoplay or _stage() <= reach:
+		return
+	reach = _stage()
+	_save_best()
 
 
 func _is_boss_level() -> bool:
@@ -671,6 +686,8 @@ func _life_key() -> String:
 func _load_level(keep_powers := true, retry := false) -> void:
 	bricks.clear()
 	var keep: Array = pp.duplicate(true)
+	if not retry:
+		_track_progress()
 	if autoplay:
 		print("load nivel %d chefe=%s vidas=%d" % [level + 1, in_boss, lives])
 	var old_boss = boss
@@ -850,7 +867,7 @@ func _on_tap(who := 0) -> void:
 	match state:
 		State.TITLE:
 			if menu_screen == "main":
-				_menu_action("play")
+				_menu_action("continue" if reach > 0 else "play")
 		State.READY:
 			_launch(who)
 		State.PLAYING:
@@ -871,11 +888,20 @@ func _menu_buttons() -> Array:
 			match menu_screen:
 				"main":
 					var y0 := H * 0.47
-					out.append(_btn("play", T("JOGAR"), "play", true, Rect2(150, y0, 420, 92)))
 					var defs := [["rush", T("MODO CHEFES"), "crown"], ["lan", T("MULTIJOGADOR"), "wifi"], ["scores", T("PLACAR"), "trophy"],
 						["options", T("OPÇÕES"), "gear"], ["credits", T("CRÉDITOS"), "info"], ["quit", T("SAIR"), "power"]]
+					var step := 70.0
+					var bh := 60.0
+					if reach > 0:
+						# progresso salvo: CONTINUAR em destaque e "novo jogo" (fase 1) na lista
+						out.append(_continue_btn(Rect2(150, y0, 420, 92)))
+						defs.push_front(["play", T("NOVO JOGO"), "restart"])
+						step = 64.0
+						bh = 56.0
+					else:
+						out.append(_btn("play", T("JOGAR"), "play", true, Rect2(150, y0, 420, 92)))
 					for i in defs.size():
-						out.append(_btn(defs[i][0], defs[i][1], defs[i][2], false, Rect2(175, y0 + 104 + i * 70, 370, 60)))
+						out.append(_btn(defs[i][0], defs[i][1], defs[i][2], false, Rect2(175, y0 + 104 + i * step, 370, bh)))
 				"lan":
 					var py := _panel_top()
 					out.append(_btn("host", T("CRIAR PARTIDA"), "play", true, Rect2(130, py + 96, 460, 80)))
@@ -920,9 +946,25 @@ func _menu_buttons() -> Array:
 			out.append(bs)
 		State.GAME_OVER:
 			var y0 := H * 0.5
-			out.append(_btn("new", T("JOGAR DE NOVO"), "restart", true, Rect2(130, y0, 460, 84)))
-			out.append(_btn("menu", T("MENU PRINCIPAL"), "home", false, Rect2(130, y0 + 104, 460, 76)))
+			if reach > 0 and not mp and not boss_rush:
+				# campanha solo: retomar da etapa mais longe em vez de voltar à fase 1
+				out.append(_continue_btn(Rect2(130, y0, 460, 92)))
+				out.append(_btn("new", T("NOVO JOGO"), "restart", false, Rect2(130, y0 + 112, 460, 76)))
+				out.append(_btn("menu", T("MENU PRINCIPAL"), "home", false, Rect2(130, y0 + 208, 460, 76)))
+			else:
+				out.append(_btn("new", T("JOGAR DE NOVO"), "restart", true, Rect2(130, y0, 460, 84)))
+				out.append(_btn("menu", T("MENU PRINCIPAL"), "home", false, Rect2(130, y0 + 104, 460, 76)))
 	return out
+
+
+## Botão "continuar" com a etapa salva embaixo (NÍVEL 12 / CHEFE 04).
+func _continue_btn(rect: Rect2) -> Dictionary:
+	var b := _btn("continue", T("CONTINUAR"), "play", true, rect)
+	if reach % 2 == 1:
+		b.sub = "%s %02d" % [T("CHEFE"), (reach / 2 + 1) / 3]
+	else:
+		b.sub = "%s %02d" % [T("NÍVEL"), reach / 2 + 1]
+	return b
 
 
 func _panel_top() -> float:
@@ -967,6 +1009,10 @@ func _menu_action(id: String) -> void:
 	match id:
 		"play", "rush":
 			_new_game(1 if id == "rush" else 0)
+			state = State.READY
+			_play("power")
+		"continue":
+			_new_game(0, reach)
 			state = State.READY
 			_play("power")
 		"scores", "options", "credits":
@@ -2228,6 +2274,7 @@ func _load_best() -> void:
 		best = cfg.get_value("score", "best", 0)
 		best_rush = cfg.get_value("score", "best_rush", 0)
 		top_scores = cfg.get_value("score", "top", [])
+		reach = cfg.get_value("progress", "stage", 0)
 		for k in opt:
 			opt[k] = cfg.get_value("options", k, opt[k])
 
@@ -2242,6 +2289,7 @@ func _save_best() -> void:
 	cfg.set_value("score", "best", best)
 	cfg.set_value("score", "best_rush", best_rush)
 	cfg.set_value("score", "top", top_scores)
+	cfg.set_value("progress", "stage", reach)
 	for k in opt:
 		cfg.set_value("options", k, opt[k])
 	cfg.save("user://save.cfg")
@@ -2880,6 +2928,10 @@ func _draw_button(ci: CanvasItem, b: Dictionary) -> void:
 	var text_w := font_bold.get_string_size(b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	var icon_w := 0.0 if icon == "" else 46.0
 	var x := r.get_center().x - (text_w + icon_w) / 2.0
+	if b.has("sub"):
+		# linha menor embaixo do rótulo (ex.: fase do "continuar")
+		cy -= 12.0
+		ci.draw_string(font, Vector2(r.position.x, cy + 44), b.sub, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 18, label_col * Color(1, 1, 1, 0.8))
 	if icon != "":
 		_draw_icon(ci, icon, Vector2(x + 16, cy), line.lightened(0.3))
 	ci.draw_string(font_bold, Vector2(x + icon_w, cy + size * 0.36), b.label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, label_col)
