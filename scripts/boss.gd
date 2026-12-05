@@ -361,11 +361,13 @@ func _update_beam(delta: float, aggr: float) -> void:
 			beam_x = pos.x
 			g.shake = maxf(g.shake, 3.0)
 			if not beam_hit:
-				if g._rect_hits_paddles_x(beam_x - BEAM_HALF, beam_x + BEAM_HALF):
+				var hit: Array = g._paddles_in_x(beam_x - BEAM_HALF, beam_x + BEAM_HALF)
+				if not hit.is_empty():
 					beam_hit = true
 					g._anim("expl_l", Vector2(beam_x, g.PADDLE_Y), 240.0, 0.6)
-					g._lose_life()
-					return
+					for who in hit:
+						if g._player_hit(who):  # perde um poder antes de perder a bola
+							return
 			if beam_t >= 0.9:
 				beam_phase = ""
 				beam_cd = maxf(6.5, randf_range(9.5, 12.0) - diff)
@@ -413,10 +415,12 @@ func _update_projs(delta: float) -> void:
 		p.pos += p.vel * delta
 		p.t += delta
 		var pp: Vector2 = p.pos
-		if g._circle_hits_paddles(pp, PROJ_R * 0.8):
+		var who: int = g._paddle_at(pp, PROJ_R * 0.8)
+		if who >= 0:
 			g._anim("expl_m", pp, 150.0, 0.5)
-			g._lose_life()
-			return
+			if g._player_hit(who):  # perde um poder antes de perder a bola
+				return
+			continue  # o tiro se desfaz na raquete
 		var shot := false
 		for ball in g.balls:
 			if ball.pos.distance_to(pp) < g.BALL_R + PROJ_R:
@@ -519,8 +523,8 @@ func _bounce(ball: Dictionary, n: Vector2, to: Vector2) -> void:
 	g._fix_angle(ball)
 
 
-## Tiro de laser da raquete. Retorna true se o tiro foi absorvido.
-func laser_hit(r: Rect2) -> bool:
+## Tiro de laser da raquete (mult > 1 = plasma). Retorna true se o tiro foi absorvido.
+func laser_hit(r: Rect2, mult := 1.0) -> bool:
 	if not _solid():
 		return false
 	var p := r.get_center()
@@ -531,10 +535,10 @@ func laser_hit(r: Rect2) -> bool:
 		if tu.hp > 0.0:
 			var off: Vector2 = tu.off
 			if p.distance_to(pos + off) < d.tur_r + 6.0:
-				_damage_turret(tu, 0.5, p)
+				_damage_turret(tu, 0.5 * mult, p)
 				return true
 	if _ellipse_normal(p, pos, Vector2(d.rx, d.ry), 4.0) != Vector2.ZERO:
-		_damage_core(0.35, p)
+		_damage_core(0.35 * mult, p)
 		return true
 	return false
 

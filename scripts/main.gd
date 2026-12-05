@@ -33,6 +33,12 @@ const POWERUP_TIME := 12.0
 const MAGNET_TIME := 15.0
 const LASER_RATES := [0.42, 0.32, 0.26]
 const LASER_SPEED := 1200.0
+const PERM_RATE := 0.38            # cadência do canhão permanente
+const PLASMA_RATE := 0.62          # canhão de plasma: tiro pesado, mais lento
+const PLASMA_SPEED := 860.0
+const PLASMA_PIERCE := 3           # blocos que um tiro de plasma atravessa
+const PLASMA_BOSS_MULT := 3.0      # dano do plasma em naves/chefe (x tiro de laser)
+const HIT_GRACE := 1.6             # invulnerabilidade depois de perder um poder ao ser atingido
 const ARMOR_LASER_CHIPS := 4       # tiros de laser para tirar 1 de vida do blindado
 const ENEMY_R := 15.0
 const KEY_SPEED := 900.0
@@ -391,6 +397,7 @@ const POWERUPS := {
 	"multi": {"tex": "pu_multi", "color": Color("4cc9f0"), "weight": 3},
 	"slow": {"tex": "pu_slow", "color": Color("48cae4"), "weight": 2},
 	"laser": {"tex": "pu_laser", "color": Color("ff2e63"), "weight": 3},
+	"plasma": {"tex": "pu_plasma", "color": Color("b14dff"), "weight": 2},  # canhão de plasma (a partir do nível 2)
 	"fire": {"tex": "pu_fire", "color": Color("ff9f1c"), "weight": 2},
 	"shield": {"tex": "pu_shield", "color": Color("4895ef"), "weight": 2},
 	"magnet": {"tex": "pu_magnet", "color": Color("ff4d6d"), "weight": 3},
@@ -401,7 +408,9 @@ const POWERUPS := {
 	"numb": {"tex": "pu_numb", "color": Color("ff5a7a"), "weight": 2},    # negativo: raquete congelada
 	"mystery": {"tex": "pu_mystery", "color": Color("4cc9f0"), "weight": 1},
 }
-const TIMER_MAX := {"slow": POWERUP_TIME, "laser": POWERUP_TIME, "fire": POWERUP_TIME * 0.7, "magnet": MAGNET_TIME, "speed": 10.0, "chaos": 7.0, "numb": 6.0}
+const TIMER_MAX := {"slow": POWERUP_TIME, "laser": POWERUP_TIME, "plasma": 9.0, "fire": POWERUP_TIME * 0.7, "magnet": MAGNET_TIME, "speed": 10.0, "chaos": 7.0, "numb": 6.0}
+# poderes de cada jogador (no multijogador cada raquete tem os seus); os demais timers são da partida
+const PLAYER_TIMERS := ["laser", "plasma", "magnet", "numb"]
 const SPEED_MULT := 1.4            # turbo: bola mais rápida (e pontos em dobro)
 const MAX_LIVES := 5              # vidas = continues
 const BALLS_PER_LIFE := 3         # bolas extras a cada vida
@@ -429,11 +438,13 @@ var anims: Array = []      # {frames, pos, size, life, max_life, rot, vel}
 var particles: Array = []  # {pos, vel, life, max_life, color, size}
 var popups: Array = []     # {pos, text, life, color}
 
-var timers := {"slow": 0.0, "laser": 0.0, "fire": 0.0, "magnet": 0.0, "speed": 0.0, "chaos": 0.0, "numb": 0.0}
-var laser_level := 0
-var laser_perm := false        # canhão perene: só se perde junto com a bola
-var laser_cd := 0.0
-var expand_level := 0
+var timers := {"slow": 0.0, "fire": 0.0, "speed": 0.0, "chaos": 0.0}  # efeitos da partida (bola)
+# Estado de poder de cada jogador (índice = raquete). Upgrades e downgrades valem só para quem pegou.
+#  laser: nível do laser temporário (0-3) · perm: canhão permanente · expand: degraus da raquete
+#  w: largura atual (anima) · cd/pcd: recarga do laser/plasma · inv: invulnerável após perder um poder
+const PP_NEW := {"laser": 0, "perm": false, "expand": 0, "w": PADDLE_W_BASE, "cd": 0.0, "pcd": 0.0, "inv": 0.0,
+	"t": {"laser": 0.0, "plasma": 0.0, "magnet": 0.0, "numb": 0.0}}
+var pp: Array = [PP_NEW.duplicate(true), PP_NEW.duplicate(true)]
 var shield := false
 var enemy_cd := 0.0
 var in_boss := false           # luta de chefe depois de cada 3 fases
@@ -455,7 +466,6 @@ var brick_uid := 0
 var fx_mute := false           # convidado: silencia efeitos gerados localmente
 var toast := ""                # aviso na tela inicial (ex.: conexão perdida)
 var toast_t := 0.0
-var paddle_w := PADDLE_W_BASE
 var shake := 0.0
 var time := 0.0
 var base_offset := Vector2.ZERO
@@ -616,7 +626,7 @@ func _new_game(mode := -1) -> void:
 	score = 0
 	lives = 3
 	balls_left = BALLS_PER_LIFE
-	expand_level = 0
+	pp = [PP_NEW.duplicate(true), PP_NEW.duplicate(true)]
 	level = 0
 	in_boss = false
 	life_taken.clear()
@@ -660,10 +670,7 @@ func _life_key() -> String:
 ## keep_powers: o laser ativo acompanha o jogador para a próxima fase (não ao recomeçar).
 func _load_level(keep_powers := true, retry := false) -> void:
 	bricks.clear()
-	var keep_laser := laser_level if keep_powers else 0
-	var keep_perm := laser_perm and keep_powers
-	var keep_laser_t: float = timers.laser if keep_powers else 0.0
-	var keep_expand := expand_level if keep_powers else 0
+	var keep: Array = pp.duplicate(true)
 	if autoplay:
 		print("load nivel %d chefe=%s vidas=%d" % [level + 1, in_boss, lives])
 	var old_boss = boss
@@ -679,10 +686,8 @@ func _load_level(keep_powers := true, retry := false) -> void:
 			music_cur = ""  # força recomeçar a trilha do chefe em sincronia com a entrada
 			_play("boss_alarm")
 		_reset_ball()
-		laser_level = keep_laser
-		laser_perm = keep_perm
-		timers.laser = keep_laser_t
-		expand_level = keep_expand
+		if keep_powers:
+			_restore_powers(keep)
 		return
 	var layout: Array = LEVELS[level % LEVELS.size()]
 	var bw := (W - 2.0 * SIDE - (COLS + 1) * BRICK_GAP) / COLS
@@ -702,10 +707,8 @@ func _load_level(keep_powers := true, retry := false) -> void:
 				"spawn": -(row * 0.07 + col * 0.03), "chip": 0,
 			})
 	_reset_ball()
-	laser_level = keep_laser
-	laser_perm = keep_perm
-	timers.laser = keep_laser_t
-	expand_level = keep_expand
+	if keep_powers:
+		_restore_powers(keep)
 	if mp:
 		net.send_level(level, in_boss, boss_rush, keep_powers, retry)
 
@@ -729,13 +732,34 @@ func _reset_ball() -> void:
 	ships.on_life_lost()
 	for k in timers:
 		timers[k] = 0.0
-	laser_level = 0
-	laser_perm = false
-	expand_level = 0  # o tamanho da raquete e o canhão só se perdem junto com a bola
+	for p in pp:  # o tamanho da raquete e o canhão só se perdem junto com a bola (ou levando hits)
+		p.laser = 0
+		p.perm = false
+		p.expand = 0
+		p.inv = 0.0
+		for k in p.t:
+			p.t[k] = 0.0
 	shield = false
 	combo = 0
 	enemy_cd = _enemy_interval() + 5.0
 	state = State.READY
+
+
+## Poderes que passam para a próxima fase: laser (com o tempo que resta), plasma, canhão e raquete.
+func _restore_powers(keep: Array) -> void:
+	for i in pp.size():
+		var p: Dictionary = pp[i]
+		var k: Dictionary = keep[i]
+		p.laser = k.laser
+		p.perm = k.perm
+		p.expand = k.expand
+		p.t.laser = k.t.laser
+		p.t.plasma = k.t.plasma
+
+
+func _has_weapon(who: int) -> bool:
+	var p: Dictionary = pp[who]
+	return p.laser > 0 or p.perm or p.t.plasma > 0.0
 
 
 func _new_ball(pos: Vector2, vel: Vector2) -> Dictionary:
@@ -763,7 +787,7 @@ func _launch(who := 0) -> void:
 
 ## Contra um chefe sem laser, o chefe "derruba" um item de laser — pegar ou não é escolha do jogador.
 func _offer_boss_weapon() -> void:
-	if boss == null or laser_level > 0 or powerups.any(func(p): return p.kind == "laser"):
+	if boss == null or _paddle_ids().any(_has_weapon) or powerups.any(func(p): return p.kind == "laser"):
 		return
 	var at := Vector2(clampf(paddle_x + randf_range(-160, 160), 80.0, W - 80.0), boss.pos.y + 80.0)
 	powerups.append({"pos": at, "kind": "laser", "t": 0.0})
@@ -809,7 +833,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_slider(active_slider, sd.position - base_offset)
 			return
 		if state == State.PLAYING or state == State.READY:
-			_move_my_paddle(sd.relative.x * (0.45 if timers.numb > 0.0 else 1.4))
+			_move_my_paddle(sd.relative.x * (0.45 if pp[_me()].t.numb > 0.0 else 1.4))
 	elif event.is_action_pressed("ui_accept"):
 		_on_tap()
 	elif event.is_action_pressed("ui_cancel"):
@@ -1030,8 +1054,13 @@ func _notification(what: int) -> void:
 
 
 func _clamp_paddle() -> void:
-	paddle_x = clampf(paddle_x, SIDE + paddle_w / 2.0, W - SIDE - paddle_w / 2.0)
-	paddle2_x = clampf(paddle2_x, SIDE + paddle_w / 2.0, W - SIDE - paddle_w / 2.0)
+	paddle_x = clampf(paddle_x, SIDE + _pw(0) / 2.0, W - SIDE - _pw(0) / 2.0)
+	paddle2_x = clampf(paddle2_x, SIDE + _pw(1) / 2.0, W - SIDE - _pw(1) / 2.0)
+
+
+## Largura da raquete de cada jogador.
+func _pw(who: int) -> float:
+	return pp[who].w
 
 
 # ================================================================ multijogador (rede local)
@@ -1069,18 +1098,25 @@ func _aim_x() -> float:
 
 
 func _circle_hits_paddles(c: Vector2, r: float) -> bool:
+	return _paddle_at(c, r) >= 0
+
+
+## Raquete atingida por um círculo (-1 = nenhuma).
+func _paddle_at(c: Vector2, r: float) -> int:
 	for who in _paddle_ids():
 		if _circle_hits_rect(c, r, _paddle_rect(who)):
-			return true
-	return false
+			return who
+	return -1
 
 
-func _rect_hits_paddles_x(x0: float, x1: float) -> bool:
+## Raquetes dentro da faixa horizontal [x0, x1] (raio do chefe).
+func _paddles_in_x(x0: float, x1: float) -> Array:
+	var hit: Array = []
 	for who in _paddle_ids():
 		var pr := _paddle_rect(who)
 		if pr.position.x < x1 and pr.end.x > x0:
-			return true
-	return false
+			hit.append(who)
+	return hit
 
 
 func _brick_id() -> int:
@@ -1141,10 +1177,32 @@ func _make_snapshot() -> Dictionary:
 	for b in balls:
 		ba.append([b.pos, b.stuck, b.owner])
 	return {"s": state, "sc": score, "lv": lives, "bl": balls_left, "l": level, "ib": in_boss,
-		"px": paddle_x, "p2": paddle2_x, "pw": paddle_w, "tm": timers, "ll": laser_level, "lp": laser_perm,
-		"ex": expand_level, "sh": shield, "co": combo, "sk": shake, "br": br, "ba": ba,
+		"px": paddle_x, "p2": paddle2_x, "tm": timers, "pp": _pack_pp(), "sh": shield, "co": combo, "sk": shake, "br": br, "ba": ba,
 		"pu": powerups, "bo": bolts, "en": enemies, "po": portals,
 		"sp": _obj_state(ships), "bs": _obj_state(boss) if boss != null else {}}
+
+
+## Poderes de cada jogador em formato compacto (o pacote de estado já passa do MTU).
+func _pack_pp() -> Array:
+	var out: Array = []
+	for p in pp:
+		out.append([p.laser, p.perm, p.expand, p.w, p.inv, p.t.laser, p.t.plasma, p.t.magnet, p.t.numb])
+	return out
+
+
+func _unpack_pp(a: Array) -> void:
+	for i in mini(a.size(), pp.size()):
+		var r: Array = a[i]
+		var p: Dictionary = pp[i]
+		p.laser = r[0]
+		p.perm = r[1]
+		p.expand = r[2]
+		p.w = r[3]
+		p.inv = r[4]
+		p.t.laser = r[5]
+		p.t.plasma = r[6]
+		p.t.magnet = r[7]
+		p.t.numb = r[8]
 
 
 func _obj_state(o) -> Dictionary:
@@ -1166,11 +1224,8 @@ func _apply_snapshot(d: Dictionary) -> void:
 	level = d.l
 	in_boss = d.ib
 	paddle_x = d.px
-	paddle_w = d.pw
 	timers = d.tm
-	laser_level = d.ll
-	laser_perm = d.lp
-	expand_level = d.ex
+	_unpack_pp(d.pp)
 	shield = d.sh
 	combo = d.co
 	shake = maxf(shake, d.sk)
@@ -1250,7 +1305,7 @@ func _client_frame(delta: float) -> void:
 	if state == State.PLAYING or state == State.READY:
 		var axis := Input.get_axis("ui_left", "ui_right")
 		if axis != 0.0:
-			_move_my_paddle(axis * KEY_SPEED * delta * (0.35 if timers.numb > 0.0 else 1.0))
+			_move_my_paddle(axis * KEY_SPEED * delta * (0.35 if pp[_me()].t.numb > 0.0 else 1.0))
 		if autoplay:
 			for bl in balls:
 				if bl.owner == 1 and bl.stuck and fmod(time, 1.5) < delta:
@@ -1307,7 +1362,7 @@ func _process(delta: float) -> void:
 	if state == State.PLAYING or state == State.READY:
 		var axis := Input.get_axis("ui_left", "ui_right")
 		if axis != 0.0:
-			paddle_x += axis * KEY_SPEED * delta * (0.35 if timers.numb > 0.0 else 1.0)
+			paddle_x += axis * KEY_SPEED * delta * (0.35 if pp[0].t.numb > 0.0 else 1.0)
 		_update_paddle_size(delta)
 
 	if state == State.READY:
@@ -1320,10 +1375,15 @@ func _process(delta: float) -> void:
 	elif state == State.PLAYING:
 		for k in timers:
 			timers[k] = maxf(0.0, timers[k] - delta)
-		if timers.laser <= 0.0:
-			laser_level = 1 if laser_perm else 0
-		if timers.magnet <= 0.0:
-			_release_stuck(-1, false)
+		for who in _paddle_ids():
+			var p: Dictionary = pp[who]
+			for k in p.t:
+				p.t[k] = maxf(0.0, p.t[k] - delta)
+			p.inv = maxf(0.0, p.inv - delta)
+			if p.t.laser <= 0.0:
+				p.laser = 0  # acabou o laser temporário (o canhão permanente continua)
+			if p.t.magnet <= 0.0:
+				_release_stuck(who, false)
 		var ball_dt := delta * (0.6 if timers.slow > 0.0 else 1.0) * (SPEED_MULT if timers.speed > 0.0 else 1.0) * (1.6 if timers.chaos > 0.0 else 1.0)
 		_update_balls(ball_dt)
 		_update_powerups(delta)
@@ -1403,8 +1463,9 @@ func _update_layout(vp: Vector2) -> void:
 
 func _update_paddle_size(delta: float) -> void:
 	# expansão em degraus, perene até perder a bola; a largura anima devagar
-	var target_w := PADDLE_W_BASE + expand_level * (PADDLE_STEP if expand_level > 0 else PADDLE_SHRINK_STEP)
-	paddle_w = move_toward(paddle_w, target_w, PADDLE_GROW_SPEED * delta)
+	for p in pp:
+		var target_w: float = PADDLE_W_BASE + p.expand * (PADDLE_STEP if p.expand > 0 else PADDLE_SHRINK_STEP)
+		p.w = move_toward(p.w, target_w, PADDLE_GROW_SPEED * delta)
 	_clamp_paddle()
 
 
@@ -1492,11 +1553,11 @@ func _collide_paddle(ball: Dictionary) -> void:
 	ball.owner = who
 	combo = 0
 	var speed := minf(ball.vel.length() * 1.015, BALL_SPEED_MAX)
-	if timers.magnet > 0.0:
-		# ímã: a bola gruda até o jogador soltar o dedo
+	if pp[who].t.magnet > 0.0:
+		# ímã (de quem rebateu): a bola gruda até o jogador soltar o dedo
 		ball.stuck = true
 		ball.speed = speed
-		ball.off = clampf(ball.pos.x - px, -paddle_w / 2.0 + BALL_R, paddle_w / 2.0 - BALL_R)
+		ball.off = clampf(ball.pos.x - px, -_pw(who) / 2.0 + BALL_R, _pw(who) / 2.0 - BALL_R)
 		ball.vel = Vector2.ZERO
 		ball.pos = Vector2(px + ball.off, PADDLE_Y - BALL_R)
 		_anim("ring", ball.pos, 50.0, 0.3)
@@ -1509,7 +1570,7 @@ func _collide_paddle(ball: Dictionary) -> void:
 
 
 func _paddle_bounce_dir(x: float, who := 0) -> Vector2:
-	var offset := clampf((x - _px(who)) / (paddle_w / 2.0), -1.0, 1.0)
+	var offset := clampf((x - _px(who)) / (_pw(who) / 2.0), -1.0, 1.0)
 	var angle := offset * deg_to_rad(62.0)
 	return Vector2(sin(angle), -cos(angle))
 
@@ -1599,7 +1660,9 @@ func _hit_brick(brick: Dictionary, source: String) -> void:
 			brick.chip = 0
 		elif source == "fire":
 			dmg = 2
-	elif source == "fire":
+		elif source == "plasma":
+			dmg = 3
+	elif source == "fire" or source == "plasma":
 		dmg = brick.hp
 	brick.hp -= dmg
 
@@ -1657,9 +1720,11 @@ func _random_powerup(exclude_special: bool) -> String:
 func _powerup_allowed(k: String, exclude_special: bool) -> bool:
 	if exclude_special and (k == "mystery" or k == "skull" or k == "chaos" or k == "numb"):
 		return false
-	if k == "gun" and (level < 3 or laser_perm):  # canhão perene só a partir do nível 4
+	if k == "gun" and (level < 3 or _paddle_ids().all(func(w): return pp[w].perm)):  # canhão perene só a partir do nível 4
 		return false
-	if k == "expand" and expand_level >= EXPAND_MAX:
+	if k == "plasma" and level < 1:  # canhão de plasma a partir do nível 2
+		return false
+	if k == "expand" and _paddle_ids().all(func(w): return pp[w].expand >= EXPAND_MAX):
 		return false
 	return true
 
@@ -1699,6 +1764,54 @@ func _lose_life() -> void:
 	_popup(Vector2(W / 2.0, H * 0.45), T("-1 VIDA · FASE REINICIADA"), Color("ffd166"))
 
 
+## Jogador atingido por inimigo (tiro, raio ou plasma): primeiro perde um poder (regressivo)
+## e fica alguns instantes invulnerável; só perde a bola quando não tem mais poder nenhum.
+## Retorna true se perdeu a bola.
+func _player_hit(who: int) -> bool:
+	var p: Dictionary = pp[who]
+	if p.inv > 0.0:
+		return false
+	var lost := _downgrade(who)
+	if lost == "":
+		_lose_life()
+		return true
+	p.inv = HIT_GRACE
+	shake = maxf(shake, 9.0)
+	if opt.vibe and who == _me():
+		Input.vibrate_handheld(80)
+	if mp and who == 1:
+		net.fx_out.append(["vibe"])
+	_anim("expl_m", Vector2(_px(who), PADDLE_Y), 150.0, 0.45)
+	_popup(Vector2(_px(who), PADDLE_Y - 60), lost, Color("ff8fa3"))
+	_play("lose", 1.5)
+	return false
+
+
+## Tira o poder mais forte do jogador, um degrau por hit:
+## plasma → laser temporário (um nível por vez) → canhão permanente → raquete expandida.
+## Retorna o aviso a mostrar, ou "" se não havia poder para perder.
+func _downgrade(who: int) -> String:
+	var p: Dictionary = pp[who]
+	if p.t.plasma > 0.0:
+		p.t.plasma = 0.0
+		return T("PLASMA PERDIDO")
+	if p.laser > 0:
+		var base := 1 if p.perm else 0
+		p.laser -= 1
+		if p.laser <= base:
+			p.laser = 0
+			p.t.laser = 0.0
+			return T("CANHÃO PERMANENTE") if p.perm else T("LASER PERDIDO")
+		return [T("LASER"), T("LASER"), T("LASER DUPLO+"), T("LASER TRIPLO")][p.laser]
+	if p.perm:
+		p.perm = false
+		return T("CANHÃO PERDIDO")
+	if p.expand > 0:
+		p.expand -= 1
+		return T("RAQUETE MENOR")
+	return ""
+
+
 # ================================================================ power-ups
 
 ## Uma vez por fase desce um item de vida (no máximo 1 vida pega por fase).
@@ -1736,17 +1849,18 @@ func _apply_powerup(kind: String, at: Vector2, who := 0) -> void:
 	if kind == "mystery":
 		kind = _random_powerup(true)
 	var col: Color = POWERUPS[kind].color
+	var me: Dictionary = pp[who]  # upgrades e downgrades valem só para quem pegou
 	var above := Vector2(_px(who), PADDLE_Y - 50)
 	_anim("ring", Vector2(at.x, PADDLE_Y), 110.0, 0.35)
 	score += 25
 	match kind:
 		"expand":
-			expand_level = mini(expand_level + 1, EXPAND_MAX)
-			var mult := (PADDLE_W_BASE + maxi(expand_level, 0) * PADDLE_STEP) / PADDLE_W_BASE
-			_popup(at, (T("RAQUETE %sx") % String.num(mult, 1)) + (T(" (MÁX)") if expand_level >= EXPAND_MAX else "") if expand_level > 0 else T("EXPANDIR"), col)
+			me.expand = mini(me.expand + 1, EXPAND_MAX)
+			var mult: float = (PADDLE_W_BASE + maxi(me.expand, 0) * PADDLE_STEP) / PADDLE_W_BASE
+			_popup(at, (T("RAQUETE %sx") % String.num(mult, 1)) + (T(" (MÁX)") if me.expand >= EXPAND_MAX else "") if me.expand > 0 else T("EXPANDIR"), col)
 			_anim("chevron", above, 56.0, 0.7, Vector2.ZERO, Vector2(0, -90))
 		"skull":
-			expand_level = maxi(expand_level - 1, EXPAND_MIN)
+			me.expand = maxi(me.expand - 1, EXPAND_MIN)
 			_popup(at, T("ENCOLHER"), col)
 			_anim("expl_s", at, 90.0, 0.4)
 			_play("lose", 1.6)
@@ -1764,7 +1878,7 @@ func _apply_powerup(kind: String, at: Vector2, who := 0) -> void:
 			_play("lose", 1.4)
 			return
 		"numb":
-			timers.numb = TIMER_MAX.numb
+			me.t.numb = TIMER_MAX.numb
 			_popup(at, T("RAQUETE CONGELADA!"), col)
 			_anim("freeze", above, 120.0, 0.6)
 			_play("lose", 1.8)
@@ -1776,22 +1890,27 @@ func _apply_powerup(kind: String, at: Vector2, who := 0) -> void:
 			_popup(at, T("CÂMERA LENTA"), col)
 			_anim("freeze", above, 120.0, 0.6)
 		"gun":
-			laser_perm = true
-			laser_level = maxi(laser_level, 1)
+			me.perm = true
 			_popup(at, T("CANHÃO PERMANENTE"), col)
 			_anim("expl_s", above, 80.0, 0.35)
 		"laser":
-			laser_level = mini(laser_level + 1, 3)
-			timers.laser = TIMER_MAX.laser
+			# com o canhão permanente o primeiro laser já vem duplo (como antes)
+			me.laser = mini(maxi(me.laser, 1 if me.perm else 0) + 1, 3)
+			me.t.laser = TIMER_MAX.laser
 			var names := ["", T("LASER"), T("LASER DUPLO+"), T("LASER TRIPLO")]
-			_popup(at, names[laser_level], col)
+			_popup(at, names[me.laser], col)
 			_anim("expl_s", above, 70.0, 0.3)
+		"plasma":
+			me.t.plasma = TIMER_MAX.plasma
+			me.pcd = 0.0
+			_popup(at, T("CANHÃO DE PLASMA"), col)
+			_anim("expl_m", above, 120.0, 0.4)
 		"fire":
 			timers.fire = TIMER_MAX.fire
 			_popup(at, T("BOLA DE FOGO"), col)
 			_anim("expl_m", above, 110.0, 0.4)
 		"magnet":
-			timers.magnet = TIMER_MAX.magnet
+			me.t.magnet = TIMER_MAX.magnet
 			_popup(at, T("ÍMÃ"), col)
 			_anim("ring", above, 140.0, 0.5)
 		"shield":
@@ -1820,23 +1939,46 @@ func _apply_powerup(kind: String, at: Vector2, who := 0) -> void:
 
 
 func _update_lasers(delta: float) -> void:
-	if laser_level > 0:
-		laser_cd -= delta
-		if laser_cd <= 0.0:
-			laser_cd = LASER_RATES[laser_level - 1]
-			var tex_name: String = LASER_BOLTS[laser_level - 1]
-			var dx := paddle_w / 2.0 - 16.0
+	var fired := false
+	for who in _paddle_ids():
+		var p: Dictionary = pp[who]
+		var x := _px(who)
+		# laser temporário (azul/roxo/vermelho por nível) ou canhão permanente (verde com halo dourado)
+		p.cd -= delta
+		if (p.laser > 0 or p.perm) and p.cd <= 0.0:
+			var dx := _pw(who) / 2.0 - 16.0
 			var guns := [-dx, dx]
-			if laser_level >= 3:
-				guns.append(0.0)
-			for who in _paddle_ids():
-				for gx in guns:
-					var p := Vector2(_px(who) + gx, PADDLE_Y - 6)
-					bolts.append({"pos": p, "tex": tex_name})
-					_flash("muzzle", p + Vector2(0, -6), 44.0, 0.1, false)
-			_play("laser")
+			var tex_name := "bolt_green"
+			var kind := "perm"
+			if p.laser > 0:
+				p.cd = LASER_RATES[p.laser - 1]
+				tex_name = LASER_BOLTS[p.laser - 1]
+				kind = "laser"
+				if p.laser >= 3:
+					guns.append(0.0)
+			else:
+				p.cd = PERM_RATE
+			for gx in guns:
+				var at := Vector2(x + gx, PADDLE_Y - 6)
+				bolts.append({"pos": at, "tex": tex_name, "k": kind})
+				_flash("muzzle" if kind == "laser" else "fx_spark_orange", at + Vector2(0, -6), 44.0, 0.1, false)
+			fired = true
+		# canhão de plasma: esfera pesada no centro da raquete, atravessa blocos
+		p.pcd -= delta
+		if p.t.plasma > 0.0 and p.pcd <= 0.0:
+			p.pcd = PLASMA_RATE
+			var at := Vector2(x, PADDLE_Y - 16)
+			bolts.append({"pos": at, "tex": "plasma", "k": "plasma", "n": PLASMA_PIERCE})
+			_anim("ring", at, 70.0, 0.2)
+			_play("laser", 0.55)
+	if fired:
+		_play("laser")
 	var keep: Array = []
 	for bolt in bolts:
+		if bolt.get("k", "") == "plasma":
+			if _move_plasma(bolt, delta):
+				keep.append(bolt)
+			continue
 		bolt.pos.y -= LASER_SPEED * delta
 		var r := Rect2(bolt.pos - Vector2(4, 16), Vector2(8, 32))
 		var hit := false
@@ -1861,6 +2003,31 @@ func _update_lasers(delta: float) -> void:
 			keep.append(bolt)
 	bolts = keep
 	enemies = enemies.filter(func(e): return not e.has("dead"))
+
+
+## Tiro de plasma: dano alto, destrói inimigos no caminho e atravessa até PLASMA_PIERCE blocos.
+## Para no metal, em blocos que sobrevivem ao impacto e em naves/chefe. Retorna false quando acaba.
+func _move_plasma(bolt: Dictionary, delta: float) -> bool:
+	bolt.pos.y -= PLASMA_SPEED * delta
+	var r := Rect2(bolt.pos - Vector2(14, 14), Vector2(28, 28))
+	for e in enemies:
+		if not e.has("dead") and r.grow(ENEMY_R).has_point(e.pos):
+			_kill_enemy(e)
+	if ships.laser_hit(r, PLASMA_BOSS_MULT) or (boss != null and boss.laser_hit(r, PLASMA_BOSS_MULT)):
+		_anim("expl_m", bolt.pos, 110.0, 0.35)
+		return false
+	for brick in bricks.duplicate():
+		if not r.intersects(brick.rect):
+			continue
+		_hit_brick(brick, "plasma")
+		if bricks.has(brick):  # metal ou blindado que aguentou: o plasma se desfaz
+			_anim("expl_m", bolt.pos, 110.0, 0.35)
+			return false
+		bolt.n -= 1
+		if bolt.n <= 0:
+			_anim("expl_m", bolt.pos, 110.0, 0.35)
+			return false
+	return bolt.pos.y > TOP
 
 
 # ================================================================ inimigos
@@ -1899,11 +2066,12 @@ func _update_enemies(delta: float) -> void:
 		if e.pos.x < SIDE + ENEMY_R or e.pos.x > W - SIDE - ENEMY_R:
 			e.vel.x = -e.vel.x
 			e.pos.x = clampf(e.pos.x, SIDE + ENEMY_R, W - SIDE - ENEMY_R)
-		if _circle_hits_paddles(e.pos, ENEMY_R * 0.85):
+		var hit_who := _paddle_at(e.pos, ENEMY_R * 0.85)
+		if hit_who >= 0:
 			e.dead = true
 			_anim("expl_l", e.pos, 220.0, 0.6)
-			_lose_life()
-			return
+			if _player_hit(hit_who):
+				return
 	enemies = enemies.filter(func(e): return not e.has("dead") and e.pos.y < H + 40.0)
 
 
@@ -2003,7 +2171,7 @@ func _update_fx(delta: float) -> void:
 # ================================================================ utilidades
 
 func _paddle_rect(who := 0) -> Rect2:
-	return Rect2(_px(who) - paddle_w / 2.0, PADDLE_Y, paddle_w, PADDLE_H)
+	return Rect2(_px(who) - _pw(who) / 2.0, PADDLE_Y, _pw(who), PADDLE_H)
 
 
 func _circle_hits_rect(p: Vector2, r: float, rect: Rect2) -> bool:
@@ -2023,12 +2191,15 @@ func _brick_tex(brick: Dictionary) -> Texture2D:
 	return tex[BRICK_TYPES[brick.type].tex]
 
 
-func _paddle_tex() -> Texture2D:
-	if laser_level > 0:
+func _paddle_tex(who := 0) -> Texture2D:
+	var p: Dictionary = pp[who]
+	if p.t.plasma > 0.0:
+		return tex.paddle_purple
+	if p.laser > 0:
 		return tex.paddle_red
 	if timers.fire > 0.0:
 		return tex.paddle_orange
-	if expand_level > 0:
+	if p.perm or p.expand > 0:
 		return tex.paddle_gold
 	if timers.slow > 0.0:
 		return tex.paddle_purple
@@ -2264,9 +2435,11 @@ func _draw() -> void:
 
 	# raquete
 	for who in _paddle_ids():
-		var pr := Rect2(_px(who) - paddle_w / 2.0, PADDLE_Y + PADDLE_H / 2.0 - PADDLE_DRAW_H / 2.0, paddle_w, PADDLE_DRAW_H)
+		var pr := Rect2(_px(who) - _pw(who) / 2.0, PADDLE_Y + PADDLE_H / 2.0 - PADDLE_DRAW_H / 2.0, _pw(who), PADDLE_DRAW_H)
 		var tint := Color(0.55, 1.0, 0.7) if who == 1 else Color.WHITE
-		_draw_3slice(self, _paddle_tex(), pr, 0.2, tint)
+		if pp[who].inv > 0.0 and int(time * 14.0) % 2 == 0:
+			tint.a = 0.35  # pisca enquanto está invulnerável depois de perder um poder
+		_draw_3slice(self, _paddle_tex(who), pr, 0.2, tint)
 		if mp:
 			var lbl := "P%d" % (who + 1)
 			if who == _me():
@@ -2331,28 +2504,45 @@ func _draw_fx() -> void:
 		ci.draw_texture_rect(glow_tex, Rect2(SIDE, SHIELD_Y - 40, W - 2 * SIDE, 80), false, Color(0.3, 0.6, 1.0, 0.3))
 
 	# brilho sob a raquete
-	var pc := Color(0.3, 0.7, 1.0)
-	if laser_level > 0:
-		pc = Color(1.0, 0.2, 0.3)
-	elif timers.magnet > 0.0:
-		pc = Color(1.0, 0.3, 0.45)
 	for who in _paddle_ids():
-		var gc := Color(0.3, 1.0, 0.55) if who == 1 and pc == Color(0.3, 0.7, 1.0) else pc
-		ci.draw_texture_rect(glow_tex, Rect2(_px(who) - paddle_w * 0.8, PADDLE_Y - 30, paddle_w * 1.6, 80), false, Color(gc, 0.35))
-
-	# campo magnético: anéis pulsando sobre a raquete
-	if timers.magnet > 0.0:
-		for i in 3:
-			var k := fmod(time * 1.2 + i / 3.0, 1.0)
-			var rw := paddle_w * (0.5 + 0.7 * k)
-			for who in _paddle_ids():
+		var p: Dictionary = pp[who]
+		var gc := Color(0.3, 0.7, 1.0) if who == 0 else Color(0.3, 1.0, 0.55)
+		if p.t.plasma > 0.0:
+			gc = Color(0.7, 0.3, 1.0)
+		elif p.laser > 0:
+			gc = Color(1.0, 0.2, 0.3)
+		elif p.perm:
+			gc = Color(1.0, 0.8, 0.25)
+		elif p.t.magnet > 0.0:
+			gc = Color(1.0, 0.3, 0.45)
+		var w := _pw(who)
+		ci.draw_texture_rect(glow_tex, Rect2(_px(who) - w * 0.8, PADDLE_Y - 30, w * 1.6, 80), false, Color(gc, 0.35))
+		# campo magnético: anéis pulsando sobre a raquete
+		if p.t.magnet > 0.0:
+			for i in 3:
+				var k := fmod(time * 1.2 + i / 3.0, 1.0)
+				var rw := w * (0.5 + 0.7 * k)
 				ci.draw_texture_rect(tex.ring_3, Rect2(_px(who) - rw / 2.0, PADDLE_Y - 8 - rw * 0.12, rw, rw * 0.24), false, Color(1.0, 0.4, 0.55, 0.5 * (1.0 - k)))
 
-	# lasers (animação alternando quadros)
+	# tiros (animação alternando quadros)
 	var frame_ab := "a" if int(time * 20.0) % 2 == 0 else "b"
 	for bolt in bolts:
+		var kind: String = bolt.get("k", "laser")
+		if kind == "plasma":
+			# esfera de plasma girando, com aura violeta e rastro
+			var ps := 46.0 * (1.0 + 0.1 * sin(time * 30.0))
+			ci.draw_texture_rect(glow_tex, Rect2(bolt.pos - Vector2(55, 40), Vector2(110, 140)), false, Color(0.65, 0.25, 1.0, 0.55))
+			ci.draw_set_transform(bolt.pos, time * 9.0, Vector2.ONE)
+			ci.draw_texture_rect(tex.ball_plasma, Rect2(-Vector2.ONE * ps / 2.0, Vector2.ONE * ps), false)
+			ci.draw_set_transform(Vector2.ZERO)
+			continue
 		var bt: Texture2D = tex["%s_%s" % [bolt.tex, frame_ab]]
-		ci.draw_texture_rect(bt, Rect2(bolt.pos - Vector2(11, 26), Vector2(22, 50)), false)
+		if kind == "perm":
+			# canhão permanente: raio verde com halo dourado, mais grosso que o laser temporário
+			ci.draw_texture_rect(glow_tex, Rect2(bolt.pos - Vector2(22, 34), Vector2(44, 68)), false, Color(1.0, 0.78, 0.2, 0.6))
+			ci.draw_texture_rect(bt, Rect2(bolt.pos - Vector2(14, 28), Vector2(28, 56)), false)
+		else:
+			ci.draw_texture_rect(bt, Rect2(bolt.pos - Vector2(11, 26), Vector2(22, 50)), false)
 
 	# rastro e aura das bolas
 	var bc := _ball_color()
@@ -2436,14 +2626,16 @@ func _draw_hud() -> void:
 	# power-ups ativos (canto inferior direito)
 	var x := W - SIDE - 14 - 44
 	var items: Array = []  # [icon, fração da barra (-1 = sem barra), rótulo]
-	if expand_level != 0:
-		var icon := "expand" if expand_level > 0 else "skull"
-		items.append([icon, -1.0, "%+d" % expand_level])
+	var mine: Dictionary = pp[_me()]  # no multijogador cada aparelho mostra os poderes do seu jogador
+	if mine.expand != 0:
+		var icon := "expand" if mine.expand > 0 else "skull"
+		items.append([icon, -1.0, "%+d" % mine.expand])
 	for k in TIMER_MAX:
-		if timers[k] > 0.0:
-			var label := "x%d" % laser_level if k == "laser" else ""
-			items.append([k, timers[k] / TIMER_MAX[k], label])
-	if laser_perm and timers.laser <= 0.0:
+		var left: float = mine.t[k] if k in PLAYER_TIMERS else timers.get(k, 0.0)
+		if left > 0.0:
+			var label := "x%d" % mine.laser if k == "laser" else ""
+			items.append([k, left / TIMER_MAX[k], label])
+	if mine.perm:
 		items.append(["gun", -1.0, ""])
 	if shield:
 		items.append(["shield", -1.0, ""])

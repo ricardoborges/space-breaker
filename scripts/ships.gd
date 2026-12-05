@@ -210,10 +210,11 @@ func _update_shot(delta: float) -> void:
 	shot.t += delta
 	var pp: Vector2 = shot.pos
 	var r := MINE_R if shot.mine else SHOT_R
-	if g._circle_hits_paddles(pp, r * 0.8):
+	var who: int = g._paddle_at(pp, r * 0.8)
+	if who >= 0:
 		g._anim("expl_m", pp, 150.0, 0.5)
 		shot = {}
-		g._lose_life()
+		g._player_hit(who)  # perde um poder antes de perder a bola
 		return
 	for ball in g.balls:
 		if ball.pos.distance_to(pp) < g.BALL_R + r:
@@ -259,8 +260,8 @@ func collide_ball(ball: Dictionary) -> bool:
 	return false
 
 
-## Tiro de laser da raquete. Retorna true se acertou algo.
-func laser_hit(r: Rect2) -> bool:
+## Tiro de laser da raquete (mult > 1 = plasma). Retorna true se acertou algo.
+func laser_hit(r: Rect2, mult := 1.0) -> bool:
 	if not shot.is_empty() and shot.mine and r.grow(MINE_R).has_point(shot.pos):
 		g._anim("impact", shot.pos, 70.0, 0.25)
 		_end_shot()
@@ -272,7 +273,7 @@ func laser_hit(r: Rect2) -> bool:
 			if _shielded(s):
 				g._anim("impact", r.get_center(), 50.0, 0.15)
 			else:
-				_damage(s, 0.5)
+				_damage(s, 0.5 * mult)
 			return true
 	return false
 
