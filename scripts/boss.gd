@@ -293,7 +293,7 @@ func _update_move(delta: float) -> void:
 		return
 	if beam_phase == "aim":
 		var he := _half_extent()
-		target.x = clampf(g.paddle_x, g.SIDE + he, g.W - g.SIDE - he)
+		target.x = clampf(g._aim_x(), g.SIDE + he, g.W - g.SIDE - he)
 		return
 	move_cd -= delta
 	if move_cd > 0.0:
@@ -361,8 +361,7 @@ func _update_beam(delta: float, aggr: float) -> void:
 			beam_x = pos.x
 			g.shake = maxf(g.shake, 3.0)
 			if not beam_hit:
-				var pr: Rect2 = g._paddle_rect()
-				if pr.position.x < beam_x + BEAM_HALF and pr.end.x > beam_x - BEAM_HALF:
+				if g._rect_hits_paddles_x(beam_x - BEAM_HALF, beam_x + BEAM_HALF):
 					beam_hit = true
 					g._anim("expl_l", Vector2(beam_x, g.PADDLE_Y), 240.0, 0.6)
 					g._lose_life()
@@ -381,7 +380,7 @@ func _raise_shield(dur: float) -> void:
 
 func _shoot() -> void:
 	var alive := _alive_turrets()
-	var aim := Vector2(g.paddle_x + randf_range(-50.0, 50.0), g.PADDLE_Y)
+	var aim := Vector2(g._aim_x() + randf_range(-50.0, 50.0), g.PADDLE_Y)
 	var spd := 180.0 if diff == 0 else 210.0 + 30.0 * minf(diff, 5) + 35.0 * stage
 	if alive.is_empty():
 		# núcleo exposto: disparo direto do centro
@@ -409,13 +408,12 @@ func _fire(at: Vector2, vel: Vector2) -> void:
 
 
 func _update_projs(delta: float) -> void:
-	var pr: Rect2 = g._paddle_rect()
 	var keep: Array = []
 	for p in projs:
 		p.pos += p.vel * delta
 		p.t += delta
 		var pp: Vector2 = p.pos
-		if g._circle_hits_rect(pp, PROJ_R * 0.8, pr):
+		if g._circle_hits_paddles(pp, PROJ_R * 0.8):
 			g._anim("expl_m", pp, 150.0, 0.5)
 			g._lose_life()
 			return
@@ -448,7 +446,7 @@ func _spawn_barrier() -> void:
 		var rect := Rect2(g.SIDE + g.BRICK_GAP + col * (bw + g.BRICK_GAP), y, bw, g.BRICK_H)
 		if g.bricks.any(func(b): return b.rect.intersects(rect.grow(2.0))):
 			continue
-		g.bricks.append({"rect": rect, "hp": hp, "max_hp": 3, "type": "S", "flash": 1.0,
+		g.bricks.append({"id": g._brick_id(), "rect": rect, "hp": hp, "max_hp": 3, "type": "S", "flash": 1.0,
 			"spawn": -made * 0.08, "chip": 0})
 		g._anim("ring", rect.get_center(), 90.0, 0.4)
 		made += 1

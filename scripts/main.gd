@@ -447,6 +447,14 @@ const ShipsScript := preload("res://scripts/ships.gd")
 var ships = ShipsScript.new(self)  # naves inimigas das fases normais
 
 var paddle_x := W / 2.0
+var paddle2_x := W / 2.0       # raquete do convidado (multijogador)
+var mp := false                # partida em rede local ativa
+const NetScript := preload("res://scripts/net.gd")
+var net                        # nó de rede (filho "Net")
+var brick_uid := 0
+var fx_mute := false           # convidado: silencia efeitos gerados localmente
+var toast := ""                # aviso na tela inicial (ex.: conexão perdida)
+var toast_t := 0.0
 var paddle_w := PADDLE_W_BASE
 var shake := 0.0
 var time := 0.0
@@ -514,8 +522,20 @@ func _ready() -> void:
 	_apply_lang()
 	_build_sounds()
 	_apply_options()
+	net = NetScript.new()
+	net.name = "Net"
+	net.g = self
+	add_child(net)
 	_new_game()
 	state = State.READY if autoplay else State.TITLE
+	for arg in OS.get_cmdline_user_args():  # depuração: --host / --join=IP
+		if arg == "--host":
+			net.host_game()
+			menu_screen = "lan_wait"
+			state = State.TITLE
+		elif arg.begins_with("--join="):
+			state = State.TITLE
+			_menu_action("join:" + arg.trim_prefix("--join="))
 
 
 # ================================================================ assets e camadas
@@ -678,7 +698,7 @@ func _load_level(keep_powers := true, retry := false) -> void:
 				BRICK_TOP + row * (BRICK_H + BRICK_GAP),
 				bw, BRICK_H)
 			bricks.append({
-				"rect": rect, "hp": hp, "max_hp": hp, "type": c, "flash": 0.0,
+				"id": _brick_id(), "rect": rect, "hp": hp, "max_hp": hp, "type": c, "flash": 0.0,
 				"spawn": -(row * 0.07 + col * 0.03), "chip": 0,
 			})
 	_reset_ball()
@@ -686,10 +706,22 @@ func _load_level(keep_powers := true, retry := false) -> void:
 	laser_perm = keep_perm
 	timers.laser = keep_laser_t
 	expand_level = keep_expand
+	if mp:
+		net.send_level(level, in_boss, boss_rush, keep_powers, retry)
 
 
 func _reset_ball() -> void:
 	balls = [_new_ball(Vector2(paddle_x, PADDLE_Y - BALL_R - 1.0), Vector2.ZERO)]
+	if mp:
+		# uma bola presa em cada raquete; cada jogador lança a sua
+		balls = []
+		for who in [0, 1]:
+			var b := _new_ball(Vector2(_px(who), PADDLE_Y - BALL_R), Vector2.ZERO)
+			b.stuck = true
+			b.hold = true
+			b.owner = who
+			b.speed = _ball_speed()
+			balls.append(b)
 	powerups.clear()
 	bolts.clear()
 	enemies.clear()
@@ -707,16 +739,21 @@ func _reset_ball() -> void:
 
 
 func _new_ball(pos: Vector2, vel: Vector2) -> Dictionary:
-	return {"pos": pos, "vel": vel, "trail": [], "stuck": false, "off": 0.0, "speed": 0.0}
+	return {"pos": pos, "vel": vel, "trail": [], "stuck": false, "off": 0.0, "speed": 0.0, "owner": 0, "hold": false}
 
 
 func _ball_speed() -> float:
 	return minf(BALL_SPEED_BASE * (1.0 + 0.025 * level), BALL_SPEED_MAX)  # sobe aos poucos até o nível 30
 
 
-func _launch() -> void:
+func _launch(who := 0) -> void:
 	if boss != null and boss.intro < 1.0:
 		return  # aguardando a entrada do chefe
+	if mp:
+		state = State.PLAYING
+		_release_stuck(who)
+		_offer_boss_weapon()
+		return
 	var dir := Vector2(randf_range(-0.4, 0.4), -1.0).normalized()
 	balls[0].vel = dir * _ball_speed()
 	state = State.PLAYING
@@ -772,8 +809,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_slider(active_slider, sd.position - base_offset)
 			return
 		if state == State.PLAYING or state == State.READY:
-			paddle_x += sd.relative.x * (0.45 if timers.numb > 0.0 else 1.4)
-			_clamp_paddle()
+			_move_my_paddle(sd.relative.x * (0.45 if timers.numb > 0.0 else 1.4))
 	elif event.is_action_pressed("ui_accept"):
 		_on_tap()
 	elif event.is_action_pressed("ui_cancel"):
@@ -783,15 +819,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_pause()
 
 
-func _on_tap() -> void:
+func _on_tap(who := 0) -> void:
+	if _mp_client():
+		net.c_action.rpc_id(1, "tap")
+		return
 	match state:
 		State.TITLE:
 			if menu_screen == "main":
 				_menu_action("play")
 		State.READY:
-			_launch()
+			_launch(who)
 		State.PLAYING:
-			_release_stuck()
+			_release_stuck(who)
 		State.PAUSED:
 			state = prev_state
 		State.LEVEL_CLEAR:
@@ -809,10 +848,20 @@ func _menu_buttons() -> Array:
 				"main":
 					var y0 := H * 0.47
 					out.append(_btn("play", T("JOGAR"), "play", true, Rect2(150, y0, 420, 92)))
-					var defs := [["rush", T("MODO CHEFES"), "crown"], ["scores", T("PLACAR"), "trophy"], ["options", T("OPÇÕES"), "gear"],
-						["credits", T("CRÉDITOS"), "info"], ["quit", T("SAIR"), "power"]]
+					var defs := [["rush", T("MODO CHEFES"), "crown"], ["lan", T("MULTIJOGADOR"), "wifi"], ["scores", T("PLACAR"), "trophy"],
+						["options", T("OPÇÕES"), "gear"], ["credits", T("CRÉDITOS"), "info"], ["quit", T("SAIR"), "power"]]
 					for i in defs.size():
-						out.append(_btn(defs[i][0], defs[i][1], defs[i][2], false, Rect2(175, y0 + 108 + i * 76, 370, 64)))
+						out.append(_btn(defs[i][0], defs[i][1], defs[i][2], false, Rect2(175, y0 + 104 + i * 70, 370, 60)))
+				"lan":
+					var py := _panel_top()
+					out.append(_btn("host", T("CRIAR PARTIDA"), "play", true, Rect2(130, py + 96, 460, 80)))
+					var ips: Array = net.hosts.keys()
+					for i in mini(ips.size(), 3):
+						var hn: String = net.hosts[ips[i]].name
+						out.append(_btn("join:" + ips[i], "%s · %s" % [T("ENTRAR"), hn], "wifi", false, Rect2(130, py + 250 + i * 76, 460, 64)))
+					out.append(_btn("back", T("VOLTAR"), "back", true, Rect2(210, py + 500, 300, 76)))
+				"lan_wait", "lan_join":
+					out.append(_btn("cancel", T("CANCELAR"), "back", true, Rect2(210, _panel_top() + 400, 300, 76)))
 				"options":
 					var py := _panel_top()
 					var bm := _btn("opt_music", T("MÚSICA"), "", false, Rect2(130, py + 100, 460, 70))
@@ -886,6 +935,11 @@ func _button_at(p: Vector2) -> String:
 
 func _menu_action(id: String) -> void:
 	_play("paddle")
+	if id.begins_with("join:"):
+		net.stop_search()
+		net.join(id.trim_prefix("join:"))
+		menu_screen = "lan_join"
+		return
 	match id:
 		"play", "rush":
 			_new_game(1 if id == "rush" else 0)
@@ -893,7 +947,19 @@ func _menu_action(id: String) -> void:
 			_play("power")
 		"scores", "options", "credits":
 			menu_screen = id
+		"lan":
+			menu_screen = "lan"
+			net.start_search()
+		"host":
+			net.stop_search()
+			if net.host_game():
+				menu_screen = "lan_wait"
+		"cancel":
+			net.leave()
+			menu_screen = "lan"
+			net.start_search()
 		"back":
+			net.stop_search()
 			menu_screen = "main"
 		"quit":
 			_save_best()
@@ -908,12 +974,24 @@ func _menu_action(id: String) -> void:
 			_apply_options()
 			_save_best()
 		"resume":
-			state = prev_state
+			if _mp_client():
+				net.c_action.rpc_id(1, "pause")
+			else:
+				state = prev_state
 		"restart":
-			_load_level()
+			if _mp_client():
+				net.c_action.rpc_id(1, "restart")
+			else:
+				_load_level()
 		"new":
-			_new_game()
+			if _mp_client():
+				net.c_action.rpc_id(1, "new")
+			else:
+				_new_game()
 		"menu":
+			if mp:
+				_mp_end(false)
+				return
 			if state == State.PAUSED:
 				_record_score()
 			_save_best()
@@ -923,6 +1001,9 @@ func _menu_action(id: String) -> void:
 
 
 func _toggle_pause() -> void:
+	if _mp_client():
+		net.c_action.rpc_id(1, "pause")
+		return
 	if state == State.PAUSED:
 		state = prev_state
 	elif state == State.PLAYING or state == State.READY:
@@ -943,13 +1024,246 @@ func _notification(what: int) -> void:
 			else:
 				_toggle_pause()
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
-			if state == State.PLAYING and not autoplay:
+			if state == State.PLAYING and not autoplay and not mp:
 				prev_state = state
 				state = State.PAUSED
 
 
 func _clamp_paddle() -> void:
 	paddle_x = clampf(paddle_x, SIDE + paddle_w / 2.0, W - SIDE - paddle_w / 2.0)
+	paddle2_x = clampf(paddle2_x, SIDE + paddle_w / 2.0, W - SIDE - paddle_w / 2.0)
+
+
+# ================================================================ multijogador (rede local)
+
+func _mp_client() -> bool:
+	return mp and net.role == "client"
+
+
+func _paddle_ids() -> Array:
+	return [0, 1] if mp else [0]
+
+
+func _px(who: int) -> float:
+	return paddle2_x if who == 1 else paddle_x
+
+
+## Índice da raquete controlada neste aparelho.
+func _me() -> int:
+	return 1 if _mp_client() else 0
+
+
+func _move_my_paddle(dx: float) -> void:
+	if _me() == 1:
+		paddle2_x += dx
+	else:
+		paddle_x += dx
+	_clamp_paddle()
+
+
+## Alvo dos inimigos: no multijogador alterna entre as raquetes a cada 4 s.
+func _aim_x() -> float:
+	if not mp:
+		return paddle_x
+	return paddle_x if int(time / 4.0) % 2 == 0 else paddle2_x
+
+
+func _circle_hits_paddles(c: Vector2, r: float) -> bool:
+	for who in _paddle_ids():
+		if _circle_hits_rect(c, r, _paddle_rect(who)):
+			return true
+	return false
+
+
+func _rect_hits_paddles_x(x0: float, x1: float) -> bool:
+	for who in _paddle_ids():
+		var pr := _paddle_rect(who)
+		if pr.position.x < x1 and pr.end.x > x0:
+			return true
+	return false
+
+
+func _brick_id() -> int:
+	brick_uid += 1
+	return brick_uid
+
+
+## Conexão estabelecida (nos dois lados).
+func _mp_begin() -> void:
+	mp = true
+	menu_screen = "main"
+	net.stop_search()
+	paddle_x = W * 0.35
+	paddle2_x = W * 0.65
+	if net.role == "host":
+		_new_game(0)
+		state = State.READY
+	_play("power")
+
+
+## Fim da partida em rede (saída ou conexão perdida).
+func _mp_end(lost: bool) -> void:
+	mp = false
+	net.leave()
+	_new_game(0)
+	menu_screen = "main"
+	state = State.TITLE
+	if lost:
+		toast = T("CONEXÃO PERDIDA")
+		toast_t = 4.0
+
+
+## Servidor: ações vindas do convidado.
+func _remote_action(what: String) -> void:
+	match what:
+		"tap":
+			_on_tap(1)
+		"pause":
+			_toggle_pause()
+		"restart":
+			if state == State.PAUSED:
+				_load_level()
+		"new":
+			if state == State.GAME_OVER:
+				_new_game()
+
+
+const BRICK_CODES := "bcpgtvlyorskSA#"
+
+
+## Servidor: estado completo para o convidado desenhar.
+func _make_snapshot() -> Dictionary:
+	var br := PackedFloat32Array()
+	for b in bricks:
+		var rc: Rect2 = b.rect
+		br.append_array([b.id, BRICK_CODES.find(b.type), b.hp, b.max_hp, rc.position.x, rc.position.y, rc.size.x])
+	var ba: Array = []
+	for b in balls:
+		ba.append([b.pos, b.stuck, b.owner])
+	return {"s": state, "sc": score, "lv": lives, "bl": balls_left, "l": level, "ib": in_boss,
+		"px": paddle_x, "p2": paddle2_x, "pw": paddle_w, "tm": timers, "ll": laser_level, "lp": laser_perm,
+		"ex": expand_level, "sh": shield, "co": combo, "sk": shake, "br": br, "ba": ba,
+		"pu": powerups, "bo": bolts, "en": enemies, "po": portals,
+		"sp": _obj_state(ships), "bs": _obj_state(boss) if boss != null else {}}
+
+
+func _obj_state(o) -> Dictionary:
+	var d := {}
+	for prop in o.get_property_list():
+		if prop.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and prop.name != "g" and prop.name != "d":
+			var v = o.get(prop.name)
+			if typeof(v) != TYPE_OBJECT:
+				d[prop.name] = v
+	return d
+
+
+## Convidado: aplica o estado recebido.
+func _apply_snapshot(d: Dictionary) -> void:
+	state = d.s
+	score = d.sc
+	lives = d.lv
+	balls_left = d.bl
+	level = d.l
+	in_boss = d.ib
+	paddle_x = d.px
+	paddle_w = d.pw
+	timers = d.tm
+	laser_level = d.ll
+	laser_perm = d.lp
+	expand_level = d.ex
+	shield = d.sh
+	combo = d.co
+	shake = maxf(shake, d.sk)
+	# blocos: mantém os existentes (animações) e atualiza vida; cria os novos
+	var old := {}
+	for b in bricks:
+		old[int(b.id)] = b
+	var nb: Array = []
+	var br: PackedFloat32Array = d.br
+	for i in range(0, br.size(), 7):
+		var id := int(br[i])
+		var hp := int(br[i + 2])
+		var b: Dictionary = old.get(id, {})
+		if b.is_empty():
+			var t := BRICK_CODES[int(br[i + 1])]
+			b = {"id": id, "rect": Rect2(br[i + 4], br[i + 5], br[i + 6], BRICK_H), "hp": hp, "max_hp": int(br[i + 3]),
+				"type": t, "flash": 1.0, "spawn": 0.0, "chip": 0}
+		elif hp < int(b.hp):
+			b.flash = 1.0
+		b.hp = hp
+		nb.append(b)
+	bricks = nb
+	# bolas (o rastro é montado localmente)
+	var nballs: Array = []
+	var ba: Array = d.ba
+	for i in ba.size():
+		var rec: Array = ba[i]
+		var b := _new_ball(rec[0], Vector2.ZERO)
+		b.stuck = rec[1]
+		b.owner = rec[2]
+		if i < balls.size() and not b.stuck:
+			b.trail = balls[i].trail
+			b.trail.push_front(b.pos)
+			if b.trail.size() > TRAIL_LEN:
+				b.trail.pop_back()
+		nballs.append(b)
+	balls = nballs
+	powerups = d.pu
+	bolts = d.bo
+	enemies = d.en
+	portals = d.po
+	_obj_apply(ships, d.sp)
+	if boss != null and not d.bs.is_empty():
+		_obj_apply(boss, d.bs)
+
+
+func _obj_apply(o, d: Dictionary) -> void:
+	for k in d:
+		o.set(k, d[k])
+
+
+## Convidado: monta a fase localmente (mesmo layout, mesmos ids de blocos).
+func _net_load_level(lv: int, ib: bool, rush: bool, keep: bool, retry: bool) -> void:
+	level = lv
+	in_boss = ib
+	boss_rush = rush
+	fx_mute = true
+	_load_level(keep, retry)
+	fx_mute = false
+
+
+## Convidado: reproduz um efeito gerado no servidor.
+func _net_fx(e: Array) -> void:
+	match e[0]:
+		"anim": _anim(e[1], e[2], e[3], e[4], e[5], e[6])
+		"flash": _flash(e[1], e[2], e[3], e[4], e[5])
+		"popup": _popup(e[1], e[2], e[3])
+		"parts": _spawn_particles(e[1], e[2], e[3], e[4])
+		"play": _play(e[1], e[2])
+		"vibe":
+			if opt.vibe:
+				Input.vibrate_handheld(120)
+
+
+## Convidado: só desenha o estado recebido e envia a própria raquete.
+func _client_frame(delta: float) -> void:
+	if state == State.PLAYING or state == State.READY:
+		var axis := Input.get_axis("ui_left", "ui_right")
+		if axis != 0.0:
+			_move_my_paddle(axis * KEY_SPEED * delta * (0.35 if timers.numb > 0.0 else 1.0))
+		if autoplay:
+			for bl in balls:
+				if bl.owner == 1 and bl.stuck and fmod(time, 1.5) < delta:
+					net.c_action.rpc_id(1, "tap")
+			var low := -1.0
+			for bl in balls:
+				if bl.pos.y > low:
+					low = bl.pos.y
+					paddle2_x = move_toward(paddle2_x, bl.pos.x, 900.0 * delta)
+			_clamp_paddle()
+	elif autoplay and state == State.LEVEL_CLEAR and fmod(time, 2.0) < delta:
+		net.c_action.rpc_id(1, "tap")
+	net.c_input.rpc_id(1, paddle2_x)
 
 
 # ================================================================ loop
@@ -964,17 +1278,27 @@ func _process(delta: float) -> void:
 	_update_music(delta)
 
 	_update_fx(delta)
-	if boss != null:
+	toast_t = maxf(0.0, toast_t - delta)
+	if boss != null and not _mp_client():
 		boss.tick(delta)
 	for b in bricks:
 		b.flash = maxf(0.0, b.flash - delta * 6.0)
 		b.spawn = minf(1.0, b.spawn + delta * 2.2)
+	if _mp_client():
+		_client_frame(delta)
+		queue_redraw()
+		bg_layer.queue_redraw()
+		fx_layer.queue_redraw()
+		hud_layer.queue_redraw()
+		return
 
 	if autoplay and state == State.LEVEL_CLEAR and fmod(time, 2.0) < delta:
 		_advance()
 	if autoplay and (state == State.PLAYING or state == State.READY):
 		if state == State.READY and fmod(time, 1.5) < delta:
 			_launch()
+		elif mp and fmod(time, 1.5) < delta:
+			_release_stuck(0)
 		var low: float = -1.0
 		for bl in balls:
 			if bl.pos.y > low and bl.vel.y >= 0.0:
@@ -987,15 +1311,19 @@ func _process(delta: float) -> void:
 		_update_paddle_size(delta)
 
 	if state == State.READY:
-		balls[0].pos = Vector2(paddle_x, PADDLE_Y - BALL_R - 1.0)
-		balls[0].trail.clear()
+		if mp:
+			for b in balls:
+				b.pos = Vector2(_px(b.owner) + b.off, PADDLE_Y - BALL_R)
+		else:
+			balls[0].pos = Vector2(paddle_x, PADDLE_Y - BALL_R - 1.0)
+			balls[0].trail.clear()
 	elif state == State.PLAYING:
 		for k in timers:
 			timers[k] = maxf(0.0, timers[k] - delta)
 		if timers.laser <= 0.0:
 			laser_level = 1 if laser_perm else 0
 		if timers.magnet <= 0.0:
-			_release_stuck()
+			_release_stuck(-1, false)
 		var ball_dt := delta * (0.6 if timers.slow > 0.0 else 1.0) * (SPEED_MULT if timers.speed > 0.0 else 1.0) * (1.6 if timers.chaos > 0.0 else 1.0)
 		_update_balls(ball_dt)
 		_update_powerups(delta)
@@ -1007,6 +1335,8 @@ func _process(delta: float) -> void:
 		if boss != null and state == State.PLAYING:
 			boss.update(delta)
 		_check_clear()
+	if mp:
+		net.send_frame()
 
 	queue_redraw()
 	bg_layer.queue_redraw()
@@ -1081,7 +1411,7 @@ func _update_paddle_size(delta: float) -> void:
 func _update_balls(delta: float) -> void:
 	for ball in balls:
 		if ball.stuck:
-			ball.pos = Vector2(paddle_x + ball.off, PADDLE_Y - BALL_R)
+			ball.pos = Vector2(_px(ball.owner) + ball.off, PADDLE_Y - BALL_R)
 			ball.trail.clear()
 			continue
 		var dist: float = ball.vel.length() * delta
@@ -1149,42 +1479,52 @@ func _collide_walls(ball: Dictionary) -> void:
 func _collide_paddle(ball: Dictionary) -> void:
 	if ball.vel.y <= 0.0:
 		return
-	var rect := _paddle_rect()
-	if not _circle_hits_rect(ball.pos, BALL_R, rect):
+	var who := -1
+	for w in _paddle_ids():
+		if _circle_hits_rect(ball.pos, BALL_R, _paddle_rect(w)):
+			who = w
+			break
+	if who < 0:
 		return
 	if ball.pos.y > PADDLE_Y + PADDLE_H * 0.5:
 		return
+	var px := _px(who)
+	ball.owner = who
 	combo = 0
 	var speed := minf(ball.vel.length() * 1.015, BALL_SPEED_MAX)
 	if timers.magnet > 0.0:
 		# ímã: a bola gruda até o jogador soltar o dedo
 		ball.stuck = true
 		ball.speed = speed
-		ball.off = clampf(ball.pos.x - paddle_x, -paddle_w / 2.0 + BALL_R, paddle_w / 2.0 - BALL_R)
+		ball.off = clampf(ball.pos.x - px, -paddle_w / 2.0 + BALL_R, paddle_w / 2.0 - BALL_R)
 		ball.vel = Vector2.ZERO
-		ball.pos = Vector2(paddle_x + ball.off, PADDLE_Y - BALL_R)
+		ball.pos = Vector2(px + ball.off, PADDLE_Y - BALL_R)
 		_anim("ring", ball.pos, 50.0, 0.3)
 		_play("magnet")
 		return
-	ball.vel = _paddle_bounce_dir(ball.pos.x) * speed
+	ball.vel = _paddle_bounce_dir(ball.pos.x, who) * speed
 	ball.pos.y = PADDLE_Y - BALL_R
 	_flash("fx_spark_blue", Vector2(ball.pos.x, PADDLE_Y), 70.0, 0.25)
 	_play("paddle")
 
 
-func _paddle_bounce_dir(x: float) -> Vector2:
-	var offset := clampf((x - paddle_x) / (paddle_w / 2.0), -1.0, 1.0)
+func _paddle_bounce_dir(x: float, who := 0) -> Vector2:
+	var offset := clampf((x - _px(who)) / (paddle_w / 2.0), -1.0, 1.0)
 	var angle := offset * deg_to_rad(62.0)
 	return Vector2(sin(angle), -cos(angle))
 
 
-func _release_stuck() -> void:
+## who = -1 solta todas; with_hold = false mantém as bolas iniciais do multijogador presas.
+func _release_stuck(who := -1, with_hold := true) -> void:
 	var any := false
 	for ball in balls:
-		if ball.stuck:
+		if ball.stuck and (who < 0 or ball.owner == who) and (with_hold or not ball.hold):
 			ball.stuck = false
+			ball.hold = false
 			var speed: float = ball.speed if ball.speed > 0.0 else _ball_speed()
-			ball.vel = _paddle_bounce_dir(ball.pos.x) * speed
+			ball.vel = _paddle_bounce_dir(ball.pos.x, ball.owner) * speed
+			if ball.off == 0.0 and ball.vel.x == 0.0:
+				ball.vel = Vector2(randf_range(-0.4, 0.4), -1.0).normalized() * speed
 			any = true
 	if any:
 		_play("launch")
@@ -1335,6 +1675,8 @@ func _lose_life() -> void:
 	shake = 14.0
 	if opt.vibe:
 		Input.vibrate_handheld(120)
+	if mp:
+		net.fx_out.append(["vibe"])
 	_play("lose")
 	_anim("expl_l", Vector2(paddle_x, PADDLE_Y), 260.0, 0.7)
 	if boss != null:
@@ -1373,24 +1715,28 @@ func _update_life_item(delta: float) -> void:
 
 
 func _update_powerups(delta: float) -> void:
-	var prect := _paddle_rect().grow(4.0)
 	var keep: Array = []
 	for p in powerups:
 		p.pos.y += POWERUP_FALL * delta
 		p.t += delta
 		var r := Rect2(p.pos - Vector2.ONE * POWERUP_SIZE * 0.4, Vector2.ONE * POWERUP_SIZE * 0.8)
-		if prect.intersects(r):
-			_apply_powerup(p.kind, p.pos)
+		var who := -1
+		for w in _paddle_ids():
+			if _paddle_rect(w).grow(4.0).intersects(r):
+				who = w
+				break
+		if who >= 0:
+			_apply_powerup(p.kind, p.pos, who)
 		elif p.pos.y < H + POWERUP_SIZE:
 			keep.append(p)
 	powerups = keep
 
 
-func _apply_powerup(kind: String, at: Vector2) -> void:
+func _apply_powerup(kind: String, at: Vector2, who := 0) -> void:
 	if kind == "mystery":
 		kind = _random_powerup(true)
 	var col: Color = POWERUPS[kind].color
-	var above := Vector2(paddle_x, PADDLE_Y - 50)
+	var above := Vector2(_px(who), PADDLE_Y - 50)
 	_anim("ring", Vector2(at.x, PADDLE_Y), 110.0, 0.35)
 	score += 25
 	match kind:
@@ -1464,7 +1810,9 @@ func _apply_powerup(kind: String, at: Vector2) -> void:
 				for a in [-0.35, 0.35]:
 					if balls.size() + extra.size() >= MAX_BALLS:
 						break
-					extra.append(_new_ball(b.pos + Vector2(0, -2), v.rotated(a)))
+					var nb := _new_ball(b.pos + Vector2(0, -2), v.rotated(a))
+					nb.owner = b.owner
+					extra.append(nb)
 				_anim("mball", b.pos, 90.0, 0.45)
 			balls.append_array(extra)
 			_popup(at, T("MULTIBOLA"), col)
@@ -1481,10 +1829,11 @@ func _update_lasers(delta: float) -> void:
 			var guns := [-dx, dx]
 			if laser_level >= 3:
 				guns.append(0.0)
-			for gx in guns:
-				var p := Vector2(paddle_x + gx, PADDLE_Y - 6)
-				bolts.append({"pos": p, "tex": tex_name})
-				_flash("muzzle", p + Vector2(0, -6), 44.0, 0.1, false)
+			for who in _paddle_ids():
+				for gx in guns:
+					var p := Vector2(_px(who) + gx, PADDLE_Y - 6)
+					bolts.append({"pos": p, "tex": tex_name})
+					_flash("muzzle", p + Vector2(0, -6), 44.0, 0.1, false)
 			_play("laser")
 	var keep: Array = []
 	for bolt in bolts:
@@ -1542,16 +1891,15 @@ func _update_enemies(delta: float) -> void:
 			enemies.append({"pos": p.pos, "vel": Vector2(randf_range(-90, 90), spd), "t": 0.0})
 	portals = portals.filter(func(p): return p.t < 1.1)
 
-	var prect := _paddle_rect()
 	for e in enemies:
 		e.t += delta
 		# persegue levemente a raquete
-		e.vel.x = clampf(e.vel.x + signf(paddle_x - e.pos.x) * 70.0 * delta, -160.0, 160.0)
+		e.vel.x = clampf(e.vel.x + signf(_aim_x() - e.pos.x) * 70.0 * delta, -160.0, 160.0)
 		e.pos += e.vel * delta
 		if e.pos.x < SIDE + ENEMY_R or e.pos.x > W - SIDE - ENEMY_R:
 			e.vel.x = -e.vel.x
 			e.pos.x = clampf(e.pos.x, SIDE + ENEMY_R, W - SIDE - ENEMY_R)
-		if _circle_hits_rect(e.pos, ENEMY_R * 0.85, prect):
+		if _circle_hits_paddles(e.pos, ENEMY_R * 0.85):
 			e.dead = true
 			_anim("expl_l", e.pos, 220.0, 0.6)
 			_lose_life()
@@ -1584,12 +1932,20 @@ func _kill_enemy(e: Dictionary) -> void:
 # ================================================================ efeitos
 
 func _flash(tex_name: String, at: Vector2, size: float, life: float, rotate := true) -> void:
+	if fx_mute:
+		return
+	if mp and net.role == "host":
+		net.fx_out.append(["flash", tex_name, at, size, life, rotate])
 	flashes.append({"tex": tex_name, "pos": at, "size": size, "life": life, "max_life": life,
 		"rot": randf() * TAU if rotate else 0.0})
 
 
 ## Animação por quadros (prefix_0, prefix_1, ...). size = largura; ou box para tamanho exato.
 func _anim(prefix: String, at: Vector2, size: float, life: float, box := Vector2.ZERO, vel := Vector2.ZERO) -> void:
+	if fx_mute:
+		return
+	if mp and net.role == "host":
+		net.fx_out.append(["anim", prefix, at, size, life, box, vel])
 	var frames: Array = []
 	var i := 0
 	while tex.has("%s_%d" % [prefix, i]):
@@ -1602,10 +1958,18 @@ func _anim(prefix: String, at: Vector2, size: float, life: float, box := Vector2
 
 
 func _popup(at: Vector2, text: String, color: Color) -> void:
+	if fx_mute:
+		return
+	if mp and net.role == "host":
+		net.fx_out.append(["popup", at, text, color])
 	popups.append({"pos": at, "text": text, "life": 1.0, "color": color})
 
 
 func _spawn_particles(at: Vector2, color: Color, count: int, speed: float) -> void:
+	if fx_mute:
+		return
+	if mp and net.role == "host":
+		net.fx_out.append(["parts", at, color, count, speed])
 	for i in count:
 		var life := randf_range(0.35, 0.9)
 		particles.append({
@@ -1638,8 +2002,8 @@ func _update_fx(delta: float) -> void:
 
 # ================================================================ utilidades
 
-func _paddle_rect() -> Rect2:
-	return Rect2(paddle_x - paddle_w / 2.0, PADDLE_Y, paddle_w, PADDLE_H)
+func _paddle_rect(who := 0) -> Rect2:
+	return Rect2(_px(who) - paddle_w / 2.0, PADDLE_Y, paddle_w, PADDLE_H)
 
 
 func _circle_hits_rect(p: Vector2, r: float, rect: Rect2) -> bool:
@@ -1812,6 +2176,10 @@ func _tone(freq: float, dur: float, vol: float, kind: String) -> AudioStreamWAV:
 
 
 func _play(snd: String, pitch := 1.0) -> void:
+	if fx_mute:
+		return
+	if mp and net.role == "host":
+		net.fx_out.append(["play", snd, pitch])
 	if not opt.sfx:
 		return
 	var pl := players[player_idx]
@@ -1893,8 +2261,15 @@ func _draw() -> void:
 	ships.draw(self)
 
 	# raquete
-	var pr := Rect2(paddle_x - paddle_w / 2.0, PADDLE_Y + PADDLE_H / 2.0 - PADDLE_DRAW_H / 2.0, paddle_w, PADDLE_DRAW_H)
-	_draw_3slice(self, _paddle_tex(), pr, 0.2)
+	for who in _paddle_ids():
+		var pr := Rect2(_px(who) - paddle_w / 2.0, PADDLE_Y + PADDLE_H / 2.0 - PADDLE_DRAW_H / 2.0, paddle_w, PADDLE_DRAW_H)
+		var tint := Color(0.55, 1.0, 0.7) if who == 1 else Color.WHITE
+		_draw_3slice(self, _paddle_tex(), pr, 0.2, tint)
+		if mp:
+			var lbl := "P%d" % (who + 1)
+			if who == _me():
+				lbl += " · " + T("VOCÊ")
+			draw_string(font_bold, Vector2(_px(who) - 100.0, PADDLE_Y + 46.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, 200, 14, Color(tint, 0.85))
 
 	# bolas
 	var bt := _ball_tex()
@@ -1959,14 +2334,17 @@ func _draw_fx() -> void:
 		pc = Color(1.0, 0.2, 0.3)
 	elif timers.magnet > 0.0:
 		pc = Color(1.0, 0.3, 0.45)
-	ci.draw_texture_rect(glow_tex, Rect2(paddle_x - paddle_w * 0.8, PADDLE_Y - 30, paddle_w * 1.6, 80), false, Color(pc, 0.35))
+	for who in _paddle_ids():
+		var gc := Color(0.3, 1.0, 0.55) if who == 1 and pc == Color(0.3, 0.7, 1.0) else pc
+		ci.draw_texture_rect(glow_tex, Rect2(_px(who) - paddle_w * 0.8, PADDLE_Y - 30, paddle_w * 1.6, 80), false, Color(gc, 0.35))
 
 	# campo magnético: anéis pulsando sobre a raquete
 	if timers.magnet > 0.0:
 		for i in 3:
 			var k := fmod(time * 1.2 + i / 3.0, 1.0)
 			var rw := paddle_w * (0.5 + 0.7 * k)
-			ci.draw_texture_rect(tex.ring_3, Rect2(paddle_x - rw / 2.0, PADDLE_Y - 8 - rw * 0.12, rw, rw * 0.24), false, Color(1.0, 0.4, 0.55, 0.5 * (1.0 - k)))
+			for who in _paddle_ids():
+				ci.draw_texture_rect(tex.ring_3, Rect2(_px(who) - rw / 2.0, PADDLE_Y - 8 - rw * 0.12, rw, rw * 0.24), false, Color(1.0, 0.4, 0.55, 0.5 * (1.0 - k)))
 
 	# lasers (animação alternando quadros)
 	var frame_ab := "a" if int(time * 20.0) % 2 == 0 else "b"
@@ -2151,6 +2529,28 @@ func _draw_title() -> void:
 				ci.draw_string(font, Vector2(r.position.x, r.position.y + 110 + 5 * 46 + 20), T("MODO CHEFES  %06d") % best_rush, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1.0, 0.6, 0.5, 0.9))
 		"options":
 			_draw_panel(ci, T("OPÇÕES"), 556.0)
+		"lan":
+			var r := _draw_panel(ci, T("MULTIJOGADOR"), 480.0)
+			ci.draw_string(font, Vector2(r.position.x, r.position.y + 218), T("Mesma rede Wi-Fi"), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 17, Color(0.6, 0.8, 1.0, 0.8))
+			if net.hosts.is_empty():
+				var dots := ".".repeat(1 + int(time * 2.0) % 3)
+				ci.draw_string(font, Vector2(r.position.x, r.position.y + 300), T("PROCURANDO PARTIDAS") + dots, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 19, Color(0.85, 0.95, 1.0, 0.6 + 0.3 * sin(time * 4.0)))
+		"lan_wait", "lan_join":
+			var r := _draw_panel(ci, T("MULTIJOGADOR"))
+			var lines: Array = []
+			if menu_screen == "lan_wait":
+				var dots := ".".repeat(1 + int(time * 2.0) % 3)
+				lines = [[T("AGUARDANDO JOGADOR") + dots, 22, Color(0.85, 0.95, 1.0)],
+					[T("SEU IP: %s") % net.local_ip(), 18, Color(1.0, 0.75, 0.35)],
+					[net.device_name(), 16, Color(0.6, 0.8, 1.0, 0.8)],
+					[T("No outro aparelho: MULTIJOGADOR"), 15, Color(0.6, 0.8, 1.0, 0.8)]]
+			elif net.failed:
+				lines = [[T("FALHA AO CONECTAR"), 22, Color(1.0, 0.45, 0.4)]]
+			else:
+				lines = [[T("CONECTANDO") + ".".repeat(1 + int(time * 2.0) % 3), 22, Color(0.85, 0.95, 1.0)]]
+			for i in lines.size():
+				var l: Array = lines[i]
+				ci.draw_string(font_bold if i == 0 else font, Vector2(r.position.x, r.position.y + 130 + i * 50), l[0], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, l[1], l[2])
 		"credits":
 			var r := _draw_panel(ci, T("CRÉDITOS"))
 			var lines := [
@@ -2166,6 +2566,10 @@ func _draw_title() -> void:
 				ci.draw_string(l[1], Vector2(r.position.x, r.position.y + 110 + i * 44), l[0], HORIZONTAL_ALIGNMENT_CENTER, r.size.x, l[2], l[3])
 	for b in _menu_buttons():
 		_draw_button(ci, b)
+	if toast_t > 0.0:
+		var ta := minf(1.0, toast_t)
+		ci.draw_rect(Rect2(0, H * 0.43 - 40, W, 56), Color(0.4, 0.0, 0.05, 0.6 * ta))
+		ci.draw_string(font_bold, Vector2(0, H * 0.43), toast, HORIZONTAL_ALIGNMENT_CENTER, W, 22, Color(1.0, 0.6, 0.55, ta))
 	if menu_screen == "main" and (best > 0 or best_rush > 0):
 		var rec := T("RECORDE %06d") % best
 		if best_rush > 0:
@@ -2293,6 +2697,10 @@ func _draw_icon(ci: CanvasItem, icon: String, c: Vector2, col: Color) -> void:
 	match icon:
 		"play":
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-11, -15), c + Vector2(15, 0), c + Vector2(-11, 15)]), col)
+		"wifi":
+			for i in 3:
+				ci.draw_arc(c + Vector2(0, 10), 6.0 + i * 7.0, -PI * 0.78, -PI * 0.22, 12, col, 3.0, true)
+			ci.draw_circle(c + Vector2(0, 10), 3.0, col)
 		"crown":
 			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-14, 10), c + Vector2(-14, -10), c + Vector2(-7, -1), c + Vector2(0, -14), c + Vector2(7, -1), c + Vector2(14, -10), c + Vector2(14, 10)]), col)
 		"trophy":

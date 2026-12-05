@@ -54,6 +54,8 @@ func reset(lv: int) -> void:
 	shot = {}
 	spawned = 0
 	quota = quota_for(lv) if lv >= 0 else 0
+	if g.mp:
+		quota *= 2  # multijogador: o dobro de naves (e uma a mais na tela)
 	spawn_cd = 4.0
 	global_cd = 2.5
 
@@ -101,7 +103,8 @@ func update(delta: float) -> void:
 		return
 	spawn_cd -= delta
 	global_cd -= delta
-	if spawned < quota and ships.size() < concurrent_for(level) and spawn_cd <= 0.0:
+	var conc := mini(concurrent_for(level) + (1 if g.mp else 0), quota)
+	if spawned < quota and ships.size() < conc and spawn_cd <= 0.0:
 		_spawn()
 		spawn_cd = randf_range(5.0, 8.0) - minf(level * 0.08, 2.0)
 	for s in ships:
@@ -156,7 +159,7 @@ func _move(s: Dictionary, delta: float) -> void:
 			s.pos = s.pos.move_toward(s.target, spd * delta)
 			s.pos.x += sin(s.t * 3.0 + s.phase) * 30.0 * delta
 		"track":
-			s.target = Vector2(clampf(g.paddle_x + sin(s.t * 1.3 + s.phase) * 90.0, z.position.x, z.end.x), z.position.y + z.size.y * 0.4)
+			s.target = Vector2(clampf(g._aim_x() + sin(s.t * 1.3 + s.phase) * 90.0, z.position.x, z.end.x), z.position.y + z.size.y * 0.4)
 			s.pos = s.pos.move_toward(s.target, spd * delta)
 		"orbit":
 			if s.anchor.distance_to(s.target) < 6.0:
@@ -190,7 +193,7 @@ func _try_fire() -> void:
 	var mine: bool = info.shot == "mine"
 	var dir := Vector2.DOWN
 	if info.aim:
-		dir = (Vector2(g.paddle_x, g.PADDLE_Y) - o).normalized()
+		dir = (Vector2(g._aim_x(), g.PADDLE_Y) - o).normalized()
 		# limita a mira a ~35° da vertical: sempre dá para desviar
 		var ang := clampf(dir.angle() - PI / 2.0, -0.6, 0.6)
 		dir = Vector2.DOWN.rotated(ang)
@@ -207,7 +210,7 @@ func _update_shot(delta: float) -> void:
 	shot.t += delta
 	var pp: Vector2 = shot.pos
 	var r := MINE_R if shot.mine else SHOT_R
-	if g._circle_hits_rect(pp, r * 0.8, g._paddle_rect()):
+	if g._circle_hits_paddles(pp, r * 0.8):
 		g._anim("expl_m", pp, 150.0, 0.5)
 		shot = {}
 		g._lose_life()
