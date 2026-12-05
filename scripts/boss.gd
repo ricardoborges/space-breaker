@@ -553,7 +553,7 @@ func _damage_turret(tu: Dictionary, amount: float, at: Vector2) -> void:
 		g._play("metal")
 		return
 	g.score += 300
-	g._popup(c, "TORRETA +300", Color("ffb347"))
+	g._popup(c, g.T("TORRETA +300"), Color("ffb347"))
 	g._anim("expl_l", c, 200.0, 0.6)
 	g._spawn_particles(c, Color(1.0, 0.5, 0.15), 24, 420.0)
 	g.shake = maxf(g.shake, 10.0)
@@ -561,7 +561,7 @@ func _damage_turret(tu: Dictionary, amount: float, at: Vector2) -> void:
 	# recompensa: power-up caindo da torreta
 	g.powerups.append({"pos": c, "kind": g._random_powerup(true), "t": 0.0})
 	if not armored():
-		g._popup(pos + Vector2(0, -20), "NÚCLEO EXPOSTO!", d.col.lightened(0.3))
+		g._popup(pos + Vector2(0, -20), g.T("NÚCLEO EXPOSTO!"), d.col.lightened(0.3))
 		flash = 1.0
 
 
@@ -571,7 +571,7 @@ func _damage_core(amount: float, at: Vector2) -> void:
 		g._play("metal", 1.2)
 		if armor_msg_cd <= 0.0:
 			armor_msg_cd = 2.5
-			g._popup(pos + Vector2(0, -30), "BLINDADO! DESTRUA AS TORRETAS", Color(0.6, 0.85, 1.0))
+			g._popup(pos + Vector2(0, -30), g.T("BLINDADO! DESTRUA AS TORRETAS"), Color(0.6, 0.85, 1.0))
 		return
 	core_hp -= amount
 	flash = 1.0
@@ -608,7 +608,7 @@ func _on_stage_up() -> void:
 	_spawn_barrier()
 	beam_cd = minf(beam_cd, 3.0)
 	g.shake = maxf(g.shake, 12.0)
-	g._popup(pos + Vector2(0, -40), ("FASE %d — TORRETAS REPARADAS" if repair else "FASE %d — ESCUDO ATIVADO") % (stage + 1), Color("ff5d5d"))
+	g._popup(pos + Vector2(0, -40), (g.T("FASE %d — TORRETAS REPARADAS") if repair else g.T("FASE %d — ESCUDO ATIVADO")) % (stage + 1), Color("ff5d5d"))
 	g._play("boss_alarm")
 
 
@@ -639,8 +639,8 @@ func _update_dying(delta: float) -> void:
 	var bonus := 2500 * tier
 	g.score += bonus
 	g.lives = mini(g.lives + 1, g.MAX_LIVES)
-	g._popup(pos, "CHEFE DESTRUÍDO +%d" % bonus, Color("ffd166"))
-	g._popup(pos + Vector2(0, 44), "+1 VIDA", Color("7dffb0"))
+	g._popup(pos, g.T("CHEFE DESTRUÍDO +%d") % bonus, Color("ffd166"))
+	g._popup(pos + Vector2(0, 44), g.T("+1 VIDA"), Color("7dffb0"))
 	g._anim("expl_l", pos, 460.0, 1.0)
 	g._anim(d.p + "_expl", pos, 360.0, 1.1)
 	g._spawn_particles(pos, d.col, 60, 700.0)
@@ -797,9 +797,9 @@ func draw_hud(ci: CanvasItem, intro_alert: bool) -> void:
 	var x0: float = g.SIDE + 18.0
 	var bw: float = g.W - 2.0 * g.SIDE - 36.0
 	var locked := armored()
-	ci.draw_string_outline(g.font_bold, Vector2(x0, y + 16.0), d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0, 0, 0, 0.7))
-	ci.draw_string(g.font_bold, Vector2(x0, y + 16.0), d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col.lightened(0.35))
-	var status := "BLINDADO" if locked else "VULNERÁVEL"
+	ci.draw_string_outline(g.font_bold, Vector2(x0, y + 16.0), g.T(d.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0, 0, 0, 0.7))
+	ci.draw_string(g.font_bold, Vector2(x0, y + 16.0), g.T(d.name), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, col.lightened(0.35))
+	var status: String = g.T("BLINDADO") if locked else g.T("VULNERÁVEL")
 	var st_col := Color(0.6, 0.85, 1.0) if locked else Color(1.0, 0.85, 0.3, 0.7 + 0.3 * sin(t * 8.0))
 	ci.draw_string(g.font, Vector2(x0, y + 16.0), status, HORIZONTAL_ALIGNMENT_RIGHT, bw, 13, st_col)
 	# torretas restantes (losangos)
@@ -829,17 +829,17 @@ func draw_hud(ci: CanvasItem, intro_alert: bool) -> void:
 	# alerta de entrada / contagem
 	if intro_alert and intro >= 1.0 and intro_t < INTRO_TIME + 1.2 and not introduced:
 		var k := (intro_t - INTRO_TIME) / 1.2
-		ci.draw_string_outline(g.font_bold, Vector2(0, g.H * 0.45 + 20.0), "LUTE!", HORIZONTAL_ALIGNMENT_CENTER, g.W, 64, 10, Color(0, 0, 0, 0.7 * (1.0 - k)))
-		ci.draw_string(g.font_bold, Vector2(0, g.H * 0.45 + 20.0), "LUTE!", HORIZONTAL_ALIGNMENT_CENTER, g.W, 64, Color(1.0, 0.85, 0.3, 1.0 - k))
+		ci.draw_string_outline(g.font_bold, Vector2(0, g.H * 0.45 + 20.0), g.T("LUTE!"), HORIZONTAL_ALIGNMENT_CENTER, g.W, 64, 10, Color(0, 0, 0, 0.7 * (1.0 - k)))
+		ci.draw_string(g.font_bold, Vector2(0, g.H * 0.45 + 20.0), g.T("LUTE!"), HORIZONTAL_ALIGNMENT_CENTER, g.W, 64, Color(1.0, 0.85, 0.3, 1.0 - k))
 	if intro_alert and intro < 1.0 and not quick:
 		var a := 0.6 + 0.4 * sin(t * 6.0)
 		var yy: float = g.H * 0.45
 		ci.draw_rect(Rect2(0, yy - 46.0, g.W, 92.0), Color(0.5, 0.0, 0.05, 0.35 * a))
 		ci.draw_rect(Rect2(0, yy - 46.0, g.W, 2.0), Color(1.0, 0.2, 0.2, a))
 		ci.draw_rect(Rect2(0, yy + 44.0, g.W, 2.0), Color(1.0, 0.2, 0.2, a))
-		ci.draw_string_outline(g.font_bold, Vector2(0, yy - 6.0), "⚠  ALERTA: CHEFE  ⚠", HORIZONTAL_ALIGNMENT_CENTER, g.W, 30, 6, Color(0, 0, 0, 0.7))
-		ci.draw_string(g.font_bold, Vector2(0, yy - 6.0), "⚠  ALERTA: CHEFE  ⚠", HORIZONTAL_ALIGNMENT_CENTER, g.W, 30, Color(1.0, 0.3, 0.3, a))
-		ci.draw_string(g.font_wide, Vector2(0, yy + 30.0), d.name, HORIZONTAL_ALIGNMENT_CENTER, g.W, 20, Color(1, 0.85, 0.8))
+		ci.draw_string_outline(g.font_bold, Vector2(0, yy - 6.0), g.T("⚠  ALERTA: CHEFE  ⚠"), HORIZONTAL_ALIGNMENT_CENTER, g.W, 30, 6, Color(0, 0, 0, 0.7))
+		ci.draw_string(g.font_bold, Vector2(0, yy - 6.0), g.T("⚠  ALERTA: CHEFE  ⚠"), HORIZONTAL_ALIGNMENT_CENTER, g.W, 30, Color(1.0, 0.3, 0.3, a))
+		ci.draw_string(g.font_wide, Vector2(0, yy + 30.0), g.T(d.name), HORIZONTAL_ALIGNMENT_CENTER, g.W, 20, Color(1, 0.85, 0.8))
 		var left := INTRO_TIME - intro_t
 		if left <= 3.0:
 			var num := str(ceili(left))
@@ -848,4 +848,4 @@ func draw_hud(ci: CanvasItem, intro_alert: bool) -> void:
 			ci.draw_string_outline(g.font_bold, Vector2(0, yy + 150.0), num, HORIZONTAL_ALIGNMENT_CENTER, g.W, sz, 10, Color(0, 0, 0, 0.7))
 			ci.draw_string(g.font_bold, Vector2(0, yy + 150.0), num, HORIZONTAL_ALIGNMENT_CENTER, g.W, sz, Color(1.0, 0.35, 0.3, 0.4 + 0.6 * fr))
 		else:
-			ci.draw_string(g.font, Vector2(0, yy + 110.0), "PREPARE-SE", HORIZONTAL_ALIGNMENT_CENTER, g.W, 18, Color(1, 0.7, 0.7, a))
+			ci.draw_string(g.font, Vector2(0, yy + 110.0), g.T("PREPARE-SE"), HORIZONTAL_ALIGNMENT_CENTER, g.W, 18, Color(1, 0.7, 0.7, a))

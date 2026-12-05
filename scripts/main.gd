@@ -443,6 +443,8 @@ var life_offered := false
 var autoplay := false          # depuração: raquete segue a bola (godot -- --autoplay)
 var boss = null                # chefe ativo (scripts/boss.gd) nas fases múltiplas de 3
 const BossScript := preload("res://scripts/boss.gd")
+const ShipsScript := preload("res://scripts/ships.gd")
+var ships = ShipsScript.new(self)  # naves inimigas das fases normais
 
 var paddle_x := W / 2.0
 var paddle_w := PADDLE_W_BASE
@@ -457,7 +459,21 @@ var pressed_btn := ""        # botão de menu sob o dedo (destaque)
 var menu_screen := "main"    # tela do menu inicial: main | scores | options | credits
 var top_scores: Array = []   # 5 melhores pontuações
 var last_rank := -1          # posição da última pontuação registrada (destaque no placar)
-var opt := {"music": true, "sfx": true, "vibe": true, "music_vol": 0.8, "sfx_vol": 1.0}
+var opt := {"music": true, "sfx": true, "vibe": true, "music_vol": 0.8, "sfx_vol": 1.0, "lang": ""}
+const I18n := preload("res://scripts/i18n.gd")
+var lang := "pt"               # idioma ativo (opt.lang vazio = idioma do sistema)
+
+
+## Tradução: a chave é o texto em português.
+func T(s: String) -> String:
+	return I18n.tr_str(s, lang)
+
+
+func _apply_lang() -> void:
+	lang = opt.lang if opt.lang in I18n.LANGS else I18n.detect()
+	for arg in OS.get_cmdline_user_args():  # depuração: --lang=en
+		if arg.begins_with("--lang="):
+			lang = arg.trim_prefix("--lang=")
 var active_slider := ""      # slider de volume sendo arrastado
 var menu_tex: Texture2D
 var font_wide: Font
@@ -495,6 +511,7 @@ func _ready() -> void:
 	_load_assets()
 	_build_layers()
 	_load_best()
+	_apply_lang()
 	_build_sounds()
 	_apply_options()
 	_new_game()
@@ -509,11 +526,12 @@ func _load_assets() -> void:
 		var file := f.trim_suffix(".import")
 		if file.ends_with(".png") and not tex.has(file.get_basename()):
 			tex[file.get_basename()] = load("res://assets/sprites/" + file)
-	var bdir := DirAccess.open("res://assets/sprites/boss")
-	for f in bdir.get_files():
-		var file := f.trim_suffix(".import")
-		if file.ends_with(".png") and not tex.has(file.get_basename()):
-			tex[file.get_basename()] = load("res://assets/sprites/boss/" + file)
+	for sub in ["boss", "ships"]:
+		var bdir := DirAccess.open("res://assets/sprites/" + sub)
+		for f in bdir.get_files():
+			var file := f.trim_suffix(".import")
+			if file.ends_with(".png") and not tex.has(file.get_basename()):
+				tex[file.get_basename()] = load("res://assets/sprites/%s/%s" % [sub, file])
 	bg_tex = load("res://assets/background.png")
 	menu_tex = load("res://assets/menu.png")
 
@@ -630,6 +648,7 @@ func _load_level(keep_powers := true, retry := false) -> void:
 		print("load nivel %d chefe=%s vidas=%d" % [level + 1, in_boss, lives])
 	var old_boss = boss
 	boss = null
+	ships.reset(-1 if _is_boss_level() else level)
 	life_offered = false
 	life_cd = randf_range(15.0, 30.0)
 	if _is_boss_level():
@@ -675,6 +694,7 @@ func _reset_ball() -> void:
 	bolts.clear()
 	enemies.clear()
 	portals.clear()
+	ships.on_life_lost()
 	for k in timers:
 		timers[k] = 0.0
 	laser_level = 0
@@ -710,7 +730,7 @@ func _offer_boss_weapon() -> void:
 		return
 	var at := Vector2(clampf(paddle_x + randf_range(-160, 160), 80.0, W - 80.0), boss.pos.y + 80.0)
 	powerups.append({"pos": at, "kind": "laser", "t": 0.0})
-	_popup(at + Vector2(0, -30), "ARMA BÔNUS!", POWERUPS.laser.color)
+	_popup(at + Vector2(0, -30), T("ARMA BÔNUS!"), POWERUPS.laser.color)
 	_anim("ring", at, 120.0, 0.5)
 
 
@@ -788,46 +808,47 @@ func _menu_buttons() -> Array:
 			match menu_screen:
 				"main":
 					var y0 := H * 0.47
-					out.append(_btn("play", "JOGAR", "play", true, Rect2(150, y0, 420, 92)))
-					var defs := [["rush", "MODO CHEFES", "crown"], ["scores", "PLACAR", "trophy"], ["options", "OPÇÕES", "gear"],
-						["credits", "CRÉDITOS", "info"], ["quit", "SAIR", "power"]]
+					out.append(_btn("play", T("JOGAR"), "play", true, Rect2(150, y0, 420, 92)))
+					var defs := [["rush", T("MODO CHEFES"), "crown"], ["scores", T("PLACAR"), "trophy"], ["options", T("OPÇÕES"), "gear"],
+						["credits", T("CRÉDITOS"), "info"], ["quit", T("SAIR"), "power"]]
 					for i in defs.size():
 						out.append(_btn(defs[i][0], defs[i][1], defs[i][2], false, Rect2(175, y0 + 108 + i * 76, 370, 64)))
 				"options":
 					var py := _panel_top()
-					var bm := _btn("opt_music", "MÚSICA", "", false, Rect2(130, py + 100, 460, 70))
+					var bm := _btn("opt_music", T("MÚSICA"), "", false, Rect2(130, py + 100, 460, 70))
 					bm.toggle = opt.music
 					out.append(bm)
 					var vm := _btn("vol_music", "", "", false, Rect2(130, py + 176, 460, 54))
 					vm.slider = opt.music_vol
 					out.append(vm)
-					var bs := _btn("opt_sfx", "EFEITOS", "", false, Rect2(130, py + 246, 460, 70))
+					var bs := _btn("opt_sfx", T("EFEITOS"), "", false, Rect2(130, py + 246, 460, 70))
 					bs.toggle = opt.sfx
 					out.append(bs)
 					var vs := _btn("vol_sfx", "", "", false, Rect2(130, py + 322, 460, 54))
 					vs.slider = opt.sfx_vol
 					out.append(vs)
-					var bv := _btn("opt_vibe", "VIBRAÇÃO", "", false, Rect2(130, py + 392, 460, 70))
+					var bv := _btn("opt_vibe", T("VIBRAÇÃO"), "", false, Rect2(130, py + 392, 460, 70))
 					bv.toggle = opt.vibe
 					out.append(bv)
-					out.append(_btn("back", "VOLTAR", "back", true, Rect2(210, py + 520, 300, 76)))
+					out.append(_btn("lang", "%s: %s" % [T("IDIOMA"), I18n.LANG_NAMES[lang]], "", false, Rect2(130, py + 468, 460, 64)))
+					out.append(_btn("back", T("VOLTAR"), "back", true, Rect2(210, py + 556, 300, 76)))
 				_:
-					out.append(_btn("back", "VOLTAR", "back", true, Rect2(210, _panel_top() + 400, 300, 76)))
+					out.append(_btn("back", T("VOLTAR"), "back", true, Rect2(210, _panel_top() + 400, 300, 76)))
 		State.PAUSED:
 			var y0 := H * 0.42
-			out.append(_btn("resume", "CONTINUAR", "play", true, Rect2(130, y0, 460, 84)))
-			out.append(_btn("restart", "REINICIAR NÍVEL", "restart", false, Rect2(130, y0 + 104, 460, 76)))
-			out.append(_btn("menu", "MENU PRINCIPAL", "home", false, Rect2(130, y0 + 200, 460, 76)))
-			var bm := _btn("opt_music", "MÚSICA", "", false, Rect2(130, y0 + 310, 460, 70))
+			out.append(_btn("resume", T("CONTINUAR"), "play", true, Rect2(130, y0, 460, 84)))
+			out.append(_btn("restart", T("REINICIAR NÍVEL"), "restart", false, Rect2(130, y0 + 104, 460, 76)))
+			out.append(_btn("menu", T("MENU PRINCIPAL"), "home", false, Rect2(130, y0 + 200, 460, 76)))
+			var bm := _btn("opt_music", T("MÚSICA"), "", false, Rect2(130, y0 + 310, 460, 70))
 			bm.toggle = opt.music
 			out.append(bm)
-			var bs := _btn("opt_sfx", "EFEITOS", "", false, Rect2(130, y0 + 394, 460, 70))
+			var bs := _btn("opt_sfx", T("EFEITOS"), "", false, Rect2(130, y0 + 394, 460, 70))
 			bs.toggle = opt.sfx
 			out.append(bs)
 		State.GAME_OVER:
 			var y0 := H * 0.5
-			out.append(_btn("new", "JOGAR DE NOVO", "restart", true, Rect2(130, y0, 460, 84)))
-			out.append(_btn("menu", "MENU PRINCIPAL", "home", false, Rect2(130, y0 + 104, 460, 76)))
+			out.append(_btn("new", T("JOGAR DE NOVO"), "restart", true, Rect2(130, y0, 460, 84)))
+			out.append(_btn("menu", T("MENU PRINCIPAL"), "home", false, Rect2(130, y0 + 104, 460, 76)))
 	return out
 
 
@@ -877,6 +898,10 @@ func _menu_action(id: String) -> void:
 		"quit":
 			_save_best()
 			get_tree().quit()
+		"lang":
+			opt.lang = I18n.LANGS[(I18n.LANGS.find(lang) + 1) % I18n.LANGS.size()]
+			_apply_lang()
+			_save_best()
 		"opt_music", "opt_sfx", "opt_vibe":
 			var key := id.trim_prefix("opt_")
 			opt[key] = not opt[key]
@@ -977,6 +1002,8 @@ func _process(delta: float) -> void:
 		_update_life_item(delta)
 		_update_lasers(delta)
 		_update_enemies(delta)
+		if state == State.PLAYING:
+			ships.update(delta)
 		if boss != null and state == State.PLAYING:
 			boss.update(delta)
 		_check_clear()
@@ -1068,6 +1095,8 @@ func _update_balls(delta: float) -> void:
 				break
 			_collide_shield(ball)
 			_collide_enemies(ball)
+			if ships.collide_ball(ball):
+				continue
 			if boss != null and boss.collide_ball(ball):
 				continue
 			if _collide_bricks(ball):
@@ -1090,11 +1119,12 @@ func _check_clear() -> void:
 	elif bricks.any(func(b): return b.hp > 0):
 		return
 	state = State.LEVEL_CLEAR
+	ships.clear_all()
 	enemies.clear()
 	portals.clear()
 	var bonus := 250 * lives
 	score += bonus
-	_popup(Vector2(W / 2.0, H * 0.5), "BÔNUS +%d" % bonus, Color("ffd166"))
+	_popup(Vector2(W / 2.0, H * 0.5), T("BÔNUS +%d") % bonus, Color("ffd166"))
 	_save_best()
 	_play("clear")
 	for i in 6:
@@ -1312,7 +1342,7 @@ func _lose_life() -> void:
 	if balls_left > 0:
 		# continua a mesma fase, com os blocos que restam
 		_reset_ball()
-		_popup(Vector2(W / 2.0, H * 0.5), "BOLA PERDIDA", Color("ff8fa3"))
+		_popup(Vector2(W / 2.0, H * 0.5), T("BOLA PERDIDA"), Color("ff8fa3"))
 		return
 	# acabaram as bolas: gasta uma vida (continue) e recomeça a fase
 	lives -= 1
@@ -1324,7 +1354,7 @@ func _lose_life() -> void:
 		return
 	balls_left = BALLS_PER_LIFE
 	_load_level(false, true)
-	_popup(Vector2(W / 2.0, H * 0.45), "-1 VIDA · FASE REINICIADA", Color("ffd166"))
+	_popup(Vector2(W / 2.0, H * 0.45), T("-1 VIDA · FASE REINICIADA"), Color("ffd166"))
 
 
 # ================================================================ power-ups
@@ -1367,29 +1397,29 @@ func _apply_powerup(kind: String, at: Vector2) -> void:
 		"expand":
 			expand_level = mini(expand_level + 1, EXPAND_MAX)
 			var mult := (PADDLE_W_BASE + maxi(expand_level, 0) * PADDLE_STEP) / PADDLE_W_BASE
-			_popup(at, ("RAQUETE %sx" % String.num(mult, 1)) + (" (MÁX)" if expand_level >= EXPAND_MAX else "") if expand_level > 0 else "EXPANDIR", col)
+			_popup(at, (T("RAQUETE %sx") % String.num(mult, 1)) + (T(" (MÁX)") if expand_level >= EXPAND_MAX else "") if expand_level > 0 else T("EXPANDIR"), col)
 			_anim("chevron", above, 56.0, 0.7, Vector2.ZERO, Vector2(0, -90))
 		"skull":
 			expand_level = maxi(expand_level - 1, EXPAND_MIN)
-			_popup(at, "ENCOLHER", col)
+			_popup(at, T("ENCOLHER"), col)
 			_anim("expl_s", at, 90.0, 0.4)
 			_play("lose", 1.6)
 			return
 		"speed":
 			timers.speed = TIMER_MAX.speed
 			timers.slow = 0.0
-			_popup(at, "TURBO! PONTOS x2", col)
+			_popup(at, T("TURBO! PONTOS x2"), col)
 			_anim("expl_s", above, 90.0, 0.35)
 		"chaos":
 			timers.chaos = TIMER_MAX.chaos
 			timers.slow = 0.0
-			_popup(at, "BOLA DESCONTROLADA!", col)
+			_popup(at, T("BOLA DESCONTROLADA!"), col)
 			_anim("expl_s", above, 90.0, 0.35)
 			_play("lose", 1.4)
 			return
 		"numb":
 			timers.numb = TIMER_MAX.numb
-			_popup(at, "RAQUETE CONGELADA!", col)
+			_popup(at, T("RAQUETE CONGELADA!"), col)
 			_anim("freeze", above, 120.0, 0.6)
 			_play("lose", 1.8)
 			return
@@ -1397,35 +1427,35 @@ func _apply_powerup(kind: String, at: Vector2) -> void:
 			timers.slow = TIMER_MAX.slow
 			timers.speed = 0.0
 			timers.chaos = 0.0
-			_popup(at, "CÂMERA LENTA", col)
+			_popup(at, T("CÂMERA LENTA"), col)
 			_anim("freeze", above, 120.0, 0.6)
 		"gun":
 			laser_perm = true
 			laser_level = maxi(laser_level, 1)
-			_popup(at, "CANHÃO PERMANENTE", col)
+			_popup(at, T("CANHÃO PERMANENTE"), col)
 			_anim("expl_s", above, 80.0, 0.35)
 		"laser":
 			laser_level = mini(laser_level + 1, 3)
 			timers.laser = TIMER_MAX.laser
-			var names := ["", "LASER", "LASER DUPLO+", "LASER TRIPLO"]
+			var names := ["", T("LASER"), T("LASER DUPLO+"), T("LASER TRIPLO")]
 			_popup(at, names[laser_level], col)
 			_anim("expl_s", above, 70.0, 0.3)
 		"fire":
 			timers.fire = TIMER_MAX.fire
-			_popup(at, "BOLA DE FOGO", col)
+			_popup(at, T("BOLA DE FOGO"), col)
 			_anim("expl_m", above, 110.0, 0.4)
 		"magnet":
 			timers.magnet = TIMER_MAX.magnet
-			_popup(at, "ÍMÃ", col)
+			_popup(at, T("ÍMÃ"), col)
 			_anim("ring", above, 140.0, 0.5)
 		"shield":
 			shield = true
-			_popup(at, "ESCUDO", col)
+			_popup(at, T("ESCUDO"), col)
 			_anim("dome", Vector2(W / 2.0, SHIELD_Y), 0.0, 0.6, Vector2(W - 2 * SIDE, 90))
 		"life":
 			lives = mini(lives + 1, MAX_LIVES)
 			life_taken[_life_key()] = true
-			_popup(at, "+1 VIDA", col)
+			_popup(at, T("+1 VIDA"), col)
 			_anim("plus", above, 110.0, 0.7)
 		"multi":
 			var extra: Array = []
@@ -1437,7 +1467,7 @@ func _apply_powerup(kind: String, at: Vector2) -> void:
 					extra.append(_new_ball(b.pos + Vector2(0, -2), v.rotated(a)))
 				_anim("mball", b.pos, 90.0, 0.45)
 			balls.append_array(extra)
-			_popup(at, "MULTIBOLA", col)
+			_popup(at, T("MULTIBOLA"), col)
 	_play("power")
 
 
@@ -1466,6 +1496,8 @@ func _update_lasers(delta: float) -> void:
 				_kill_enemy(e)
 				hit = true
 				break
+		if not hit and ships.laser_hit(r):
+			hit = true
 		if not hit and boss != null and boss.laser_hit(r):
 			hit = true
 		if not hit:
@@ -1490,9 +1522,9 @@ func _enemy_interval() -> float:
 
 func _update_enemies(delta: float) -> void:
 	# inimigos aparecem a partir do nível 2, saindo de portais
-	if level >= 1 and boss == null:
+	if level >= 9 and boss == null:
 		enemy_cd -= delta
-		var max_enemies := mini(1 + level / 10, 3)
+		var max_enemies := 1 if level < 20 else 2
 		if enemy_cd <= 0.0 and enemies.size() + portals.size() < max_enemies:
 			enemy_cd = _enemy_interval()
 			var lowest := BRICK_TOP
@@ -1858,6 +1890,7 @@ func _draw() -> void:
 		draw_set_transform(e.pos, e.t * 4.0, Vector2.ONE)
 		draw_texture_rect(tex.ball_plasma, Rect2(-Vector2.ONE * es / 2.0, Vector2.ONE * es), false, Color(1.0, 0.6, 0.7))
 		draw_set_transform(Vector2.ZERO)
+	ships.draw(self)
 
 	# raquete
 	var pr := Rect2(paddle_x - paddle_w / 2.0, PADDLE_Y + PADDLE_H / 2.0 - PADDLE_DRAW_H / 2.0, paddle_w, PADDLE_DRAW_H)
@@ -1904,6 +1937,7 @@ func _draw_fx() -> void:
 		ci.draw_texture_rect(glow_tex, Rect2(e.pos - Vector2.ONE * gs / 2.0, Vector2.ONE * gs), false, Color(1.0, 0.15, 0.5, pulse))
 		ci.draw_texture_rect(glow_tex, Rect2(e.pos - Vector2(gs * 0.25, gs * 0.9), Vector2(gs * 0.5, gs * 0.9)), false, Color(0.8, 0.1, 0.6, 0.35))
 
+	ships.draw_fx(ci)
 	if boss != null:
 		boss.draw_fx(ci)
 
@@ -1991,20 +2025,20 @@ func _draw_hud() -> void:
 	ci.draw_set_transform(Vector2(0, safe_top))  # barra superior abaixo do notch
 	var bar := Rect2(SIDE - 4, 26, W - 2 * SIDE + 8, 74)
 	_draw_3slice(ci, tex.hud_bar, bar, 0.12)
-	ci.draw_string(font, Vector2(44, 70), "SCORE", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, dim)
+	ci.draw_string(font, Vector2(44, 70), T("SCORE"), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, dim)
 	ci.draw_string(font_bold, Vector2(130, 72), "%06d" % score, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, bright)
 	if in_boss:
-		ci.draw_string(font, Vector2(W - 210, 70), "CHEFE", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1.0, 0.45, 0.4, 0.9))
+		ci.draw_string(font, Vector2(W - 210, 70), T("CHEFE"), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(1.0, 0.45, 0.4, 0.9))
 		ci.draw_string(font_bold, Vector2(W - 120, 72), "%02d" % ((level + 1) / 3), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1.0, 0.7, 0.6))
 	else:
-		ci.draw_string(font, Vector2(W - 210, 70), "NÍVEL", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, dim)
+		ci.draw_string(font, Vector2(W - 210, 70), T("NÍVEL"), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, dim)
 		ci.draw_string(font_bold, Vector2(W - 120, 72), "%02d" % (level + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, bright)
 	var cx := W / 2.0
 	ci.draw_circle(Vector2(cx, 61), 25, Color(0.1, 0.3, 0.6, 0.35))
 	ci.draw_arc(Vector2(cx, 61), 25, 0, TAU, 40, Color(0.4, 0.8, 1.0, 0.8), 2.0, true)
 	ci.draw_rect(Rect2(cx - 9, 50, 6, 22), bright)
 	ci.draw_rect(Rect2(cx + 3, 50, 6, 22), bright)
-	ci.draw_string(font, Vector2(0, 118), "RECORDE %06d" % maxi(_cur_best(), score), HORIZONTAL_ALIGNMENT_CENTER, W, 13, Color(dim, 0.6))
+	ci.draw_string(font, Vector2(0, 118), T("RECORDE %06d") % maxi(_cur_best(), score), HORIZONTAL_ALIGNMENT_CENTER, W, 13, Color(dim, 0.6))
 	ci.draw_set_transform(Vector2.ZERO)
 	if boss != null:
 		boss.draw_hud(ci, state == State.READY)
@@ -2047,7 +2081,7 @@ func _draw_hud() -> void:
 	# dica do ímã
 	if state == State.PLAYING and balls.any(func(b): return b.stuck):
 		var a := 0.6 + 0.4 * sin(time * 6.0)
-		ci.draw_string(font, Vector2(0, PADDLE_Y + 70), "SOLTE PARA LANÇAR", HORIZONTAL_ALIGNMENT_CENTER, W, 16, Color(1.0, 0.6, 0.7, a))
+		ci.draw_string(font, Vector2(0, PADDLE_Y + 70), T("SOLTE PARA LANÇAR"), HORIZONTAL_ALIGNMENT_CENTER, W, 16, Color(1.0, 0.6, 0.7, a))
 
 	# combo
 	if combo >= 4 and state == State.PLAYING:
@@ -2067,22 +2101,22 @@ func _draw_hud() -> void:
 	match state:
 		State.READY:
 			if boss == null or boss.intro >= 1.0:
-				_banner("TOQUE PARA LANÇAR", "arraste para mover a raquete")
+				_banner(T("TOQUE PARA LANÇAR"), T("arraste para mover a raquete"))
 		State.PAUSED:
-			var where := "chefe %02d" % ((level + 1) / 3) if in_boss else "nível %02d" % (level + 1)
-			_draw_menu("PAUSADO", "%s  •  pontos %06d" % [where, score])
+			var where := T("chefe %02d") % ((level + 1) / 3) if in_boss else T("nível %02d") % (level + 1)
+			_draw_menu(T("PAUSADO"), "%s  •  %s" % [where, T("pontos %06d") % score])
 		State.LEVEL_CLEAR:
 			if boss_rush:
-				_banner("CHEFE DERROTADO", "toque para o chefe %02d" % ((level + 1) / 3 + 1))
+				_banner(T("CHEFE DERROTADO"), T("toque para o chefe %02d") % ((level + 1) / 3 + 1))
 			elif in_boss:
-				_banner("CHEFE DERROTADO", "toque para o nível %02d" % (level + 2))
+				_banner(T("CHEFE DERROTADO"), T("toque para o nível %02d") % (level + 2))
 			elif (level + 1) % 3 == 0:
-				_banner("NÍVEL COMPLETO", "toque para enfrentar o chefe")
+				_banner(T("NÍVEL COMPLETO"), T("toque para enfrentar o chefe"))
 			else:
-				_banner("NÍVEL COMPLETO", "toque para o próximo")
+				_banner(T("NÍVEL COMPLETO"), T("toque para o próximo"))
 		State.GAME_OVER:
-			var sub := "NOVO RECORDE!  %06d" % score if score >= _cur_best() and score > 0 else "pontos %06d" % score
-			_draw_menu("FIM DE JOGO", sub)
+			var sub := T("NOVO RECORDE!  %06d") % score if score >= _cur_best() and score > 0 else T("pontos %06d") % score
+			_draw_menu(T("FIM DE JOGO"), sub)
 
 
 func _draw_heart(ci: CanvasItem, c: Vector2, r: float) -> void:
@@ -2102,30 +2136,30 @@ func _draw_title() -> void:
 		_draw_logo(ci, H * 0.12 + 40.0 + safe_top * 0.5, true)
 	match menu_screen:
 		"scores":
-			var r := _draw_panel(ci, "PLACAR")
+			var r := _draw_panel(ci, T("PLACAR"))
 			if top_scores.is_empty():
-				ci.draw_string(font, Vector2(r.position.x, r.position.y + 150), "Nenhuma partida ainda", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 22, Color(0.6, 0.8, 1.0, 0.8))
+				ci.draw_string(font, Vector2(r.position.x, r.position.y + 150), T("Nenhuma partida ainda"), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 22, Color(0.6, 0.8, 1.0, 0.8))
 			for i in top_scores.size():
 				var y := r.position.y + 110 + i * 46
 				var hl := i == last_rank
 				var col := Color(1.0, 0.75, 0.35) if hl else Color(0.85, 0.95, 1.0)
 				if hl:
 					ci.draw_rect(Rect2(r.position.x + 30, y - 32, r.size.x - 60, 42), Color(1.0, 0.5, 0.1, 0.15))
-				ci.draw_string(font_bold, Vector2(r.position.x + 60, y), "%dº" % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, col)
+				ci.draw_string(font_bold, Vector2(r.position.x + 60, y), T("%dº") % (i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, col)
 				ci.draw_string(font_bold, Vector2(r.position.x, y), "%06d" % top_scores[i], HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 60, 26, col)
 			if best_rush > 0:
-				ci.draw_string(font, Vector2(r.position.x, r.position.y + 110 + 5 * 46 + 20), "MODO CHEFES  %06d" % best_rush, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1.0, 0.6, 0.5, 0.9))
+				ci.draw_string(font, Vector2(r.position.x, r.position.y + 110 + 5 * 46 + 20), T("MODO CHEFES  %06d") % best_rush, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(1.0, 0.6, 0.5, 0.9))
 		"options":
-			_draw_panel(ci, "OPÇÕES", 490.0)
+			_draw_panel(ci, T("OPÇÕES"), 556.0)
 		"credits":
-			var r := _draw_panel(ci, "CRÉDITOS")
+			var r := _draw_panel(ci, T("CRÉDITOS"))
 			var lines := [
 				["SPACE BREAKER", font_bold, 24, Color(1.0, 0.7, 0.3)],
 				["Engine: Godot 4.7", font, 18, Color(0.85, 0.95, 1.0)],
-				["Efeitos sonoros: ElevenLabs", font, 18, Color(0.85, 0.95, 1.0)],
-				["Fonte: Orbitron (SIL OFL)", font, 18, Color(0.85, 0.95, 1.0)],
-				["Arte: assets do projeto", font, 18, Color(0.85, 0.95, 1.0)],
-				["Obrigado por jogar!", font_bold, 20, Color(0.4, 0.85, 1.0)],
+				[T("Efeitos sonoros: ElevenLabs"), font, 18, Color(0.85, 0.95, 1.0)],
+				[T("Fonte: Orbitron (SIL OFL)"), font, 18, Color(0.85, 0.95, 1.0)],
+				[T("Arte: assets do projeto"), font, 18, Color(0.85, 0.95, 1.0)],
+				[T("Obrigado por jogar!"), font_bold, 20, Color(0.4, 0.85, 1.0)],
 			]
 			for i in lines.size():
 				var l: Array = lines[i]
@@ -2133,9 +2167,9 @@ func _draw_title() -> void:
 	for b in _menu_buttons():
 		_draw_button(ci, b)
 	if menu_screen == "main" and (best > 0 or best_rush > 0):
-		var rec := "RECORDE %06d" % best
+		var rec := T("RECORDE %06d") % best
 		if best_rush > 0:
-			rec += "   •   CHEFES %06d" % best_rush
+			rec += T("   •   CHEFES %06d") % best_rush
 		ci.draw_string(font, Vector2(0, H - safe_bottom - 36), rec, HORIZONTAL_ALIGNMENT_CENTER, W, 16, Color(0.55, 0.8, 1.0, 0.8))
 
 

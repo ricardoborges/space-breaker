@@ -182,6 +182,18 @@ footer a { color: var(--cyan-2); }
 .reveal { opacity: 0; transform: translateY(24px); transition: opacity .7s ease, transform .7s ease; }
 .reveal.in { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } .reveal { opacity: 1; transform: none; } }
+
+.lang { appearance: none; -webkit-appearance: none; background: rgba(8, 20, 48, .7) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2338cfff'/%3E%3C/svg%3E") no-repeat right 9px center;
+  color: #cfefff; border: 1px solid rgba(56, 207, 255, .45); border-radius: 8px; padding: 7px 26px 7px 10px; margin-right: 10px;
+  font: 600 13px/1 Orbitron, sans-serif; letter-spacing: .06em; cursor: pointer; }
+.lang:focus { outline: 2px solid #38cfff; outline-offset: 2px; }
+.lang option { background: #071330; color: #cfefff; }
+@media (max-width: 560px) {
+  nav .btn-sm > span { display: none; }
+  nav .btn-sm { padding: 9px 12px; }
+  nav .btn-sm svg { margin: 0; }
+  .lang { margin-right: 8px; padding: 6px 22px 6px 8px; }
+}
 </style>
 </head>
 <body>
@@ -208,21 +220,22 @@ footer a { color: var(--cyan-2); }
       <span>SPACE<b>BREAKER</b></span>
     </a>
     <ul>
-      <li><a class="on" href="#top">Home</a></li>
-      <li><a href="#sobre">O Jogo</a></li>
-      <li><a href="#recursos">Recursos</a></li>
-      <li><a href="#chefes">Chefes</a></li>
-      <li><a href="#galeria">Galeria</a></li>
-      <li><a href="#baixar">Download</a></li>
+      <li><a class="on" href="#top" data-i18n="nav_home">Home</a></li>
+      <li><a href="#sobre" data-i18n="nav_game">O Jogo</a></li>
+      <li><a href="#recursos" data-i18n="nav_feat">Recursos</a></li>
+      <li><a href="#chefes" data-i18n="nav_boss">Chefes</a></li>
+      <li><a href="#galeria" data-i18n="nav_gal">Galeria</a></li>
+      <li><a href="#baixar" data-i18n="nav_dl">Download</a></li>
     </ul>
-    <a class="btn btn-sm" href="https://github.com/ricardoborges/space-breaker" title="Deixe uma estrela no GitHub"><svg><use href="#i-heart"/></svg><span>Apoie<span class="hide-sm"> o Projeto</span></span></a>
+    <select id="lang" class="lang" aria-label="Idioma / Language"><option value="pt">PT</option><option value="en">EN</option><option value="es">ES</option><option value="fr">FR</option><option value="de">DE</option></select>
+    <a class="btn btn-sm" href="https://github.com/ricardoborges/space-breaker" title="Deixe uma estrela no GitHub"><svg><use href="#i-heart"/></svg><span data-i18n="support">Apoie<span class="hide-sm"> o Projeto</span></span></a>
   </div>
 </nav>
 
 <header class="hero" id="top">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <p class="kicker">Um quebra-blocos espacial moderno</p>
+      <p class="kicker"><span data-i18n="kicker">Um quebra-blocos espacial moderno</span></p>
       <h1 class="logo">
         <svg class="swoosh" viewBox="0 0 600 300" preserveAspectRatio="none" aria-hidden="true">
           <defs>
@@ -241,13 +254,13 @@ footer a { color: var(--cyan-2); }
         <i class="shard" style="width:9px;height:12px;right:-26px;top:52%;animation-delay:-3s"></i>
         <i class="shard" style="width:14px;height:18px;right:-4px;top:28%;animation-delay:-2.2s"></i>
       </h1>
-      <p class="tagline orb">QUEBRE • ATIRE • EVOLUA</p>
-      <p class="lead">A ação atemporal do quebra-blocos com visual moderno, novas mecânicas, chefes épicos e o caos do espaço profundo.</p>
+      <p class="tagline orb"><span data-i18n="tagline">QUEBRE • ATIRE • EVOLUA</span></p>
+      <p class="lead"><span data-i18n="lead">A ação atemporal do quebra-blocos com visual moderno, novas mecânicas, chefes épicos e o caos do espaço profundo.</span></p>
       <div class="cta">
-        <a class="btn apk-link" href="https://github.com/ricardoborges/space-breaker/releases/latest/download/SpaceBreaker.apk"><svg><use href="#i-play"/></svg>Jogar Agora</a>
-        <a class="btn btn-cyan" href="#sobre"><svg><use href="#i-android"/></svg><span>Android<small>APK grátis</small></span></a>
+        <a class="btn apk-link" href="https://github.com/ricardoborges/space-breaker/releases/latest/download/SpaceBreaker.apk"><svg><use href="#i-play"/></svg><span data-i18n="cta_play">Jogar Agora</span></a>
+        <a class="btn btn-cyan" href="#sobre"><svg><use href="#i-android"/></svg><span>Android<small data-i18n="cta_free">APK grátis</small></span></a>
       </div>
-      <p class="meta"><span class="ver">Versão mais recente</span> · Android 7.0 ou superior</p>
+      <p class="meta"><span class="ver">Versão mais recente</span> · <span data-i18n="min_os">Android 7.0 ou superior</span></p>
     </div>
     <div class="scene" aria-hidden="true">
       <img class="boss" src="img/b1.webp" alt="">
@@ -261,23 +274,23 @@ footer a { color: var(--cyan-2); }
   <ul class="wrap">
     <li>
       <svg viewBox="0 0 48 48" fill="none" stroke="#38cfff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 6px #38cfff)"><path d="M14 14h20a10 10 0 0 1 9.7 7.6l2.1 8.5A6 6 0 0 1 35 34l-4-4H17l-4 4a6 6 0 0 1-10.8-3.9l2.1-8.5A10 10 0 0 1 14 14Z"/><path d="M14 20v6M11 23h6"/><circle cx="32" cy="21" r="1.5" fill="#38cfff"/><circle cx="36" cy="25" r="1.5" fill="#38cfff"/></svg>
-      <span>30 fases com<br>desafio crescente</span>
+      <span data-i18n="strip1">30 fases com<br>desafio crescente</span>
     </li>
     <li>
       <svg viewBox="0 0 48 48" fill="none" stroke="#c25bff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 6px #c25bff)"><path d="M24 6c-9 0-15 6-15 14 0 6 3 10 5 13l2 9h16l2-9c2-3 5-7 5-13 0-8-6-14-15-14Z"/><path d="M9 14 3 8M39 14l6-6"/><path d="M15 22l7 3-1 4-6-2zM33 22l-7 3 1 4 6-2z" fill="#c25bff"/><path d="M20 37h8"/></svg>
-      <span>Chefes épicos<br>e inteligentes</span>
+      <span data-i18n="strip2">Chefes épicos<br>e inteligentes</span>
     </li>
     <li>
       <svg viewBox="0 0 48 48" fill="none" stroke="#ffb020" stroke-width="2.5" stroke-linejoin="round" style="filter:drop-shadow(0 0 6px #ffb020)"><path d="M27 4 10 27h12l-3 17 19-25H26l1-15Z"/></svg>
-      <span>Power-ups, turbo<br>e vidas extras</span>
+      <span data-i18n="strip3">Power-ups, turbo<br>e vidas extras</span>
     </li>
     <li>
       <svg viewBox="0 0 48 48" fill="none" stroke="#8b6bff" stroke-width="2.5" stroke-linecap="round" style="filter:drop-shadow(0 0 6px #8b6bff)"><path d="M24 24c0-3 3-5 6-4 4 1 5 6 3 10-3 5-10 6-15 3-6-4-7-12-3-18 5-7 15-8 22-3"/><path d="M24 24c0 3-3 5-6 4"/><circle cx="24" cy="24" r="2" fill="#8b6bff"/></svg>
-      <span>Inimigos, portais<br>e blocos blindados</span>
+      <span data-i18n="strip4">Naves inimigas<br>e blocos blindados</span>
     </li>
     <li>
       <svg viewBox="0 0 48 48" fill="none" stroke="#38e0d0" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 6px #38e0d0)"><path d="M10 22 24 10l14 12M10 32l14-12 14 12M10 42l14-12 14 12"/></svg>
-      <span>Raquete até 3x<br>e canhão permanente</span>
+      <span data-i18n="strip5">Raquete até 3x<br>e canhão permanente</span>
     </li>
   </ul>
 </div>
@@ -290,32 +303,32 @@ footer a { color: var(--cyan-2); }
     </div>
     <div class="vline"></div>
     <div class="reveal">
-      <h2 class="sect-title">Sobre o jogo</h2>
-      <p>Space Breaker traz de volta a jogabilidade viciante do quebra-blocos, agora em uma aventura espacial moderna, com visual em alta definição, novas mecânicas e batalhas contra gigantes do espaço.</p>
-      <p>Arraste para mover a raquete, segure a esfera com o ímã, dispare lasers e descubra o ponto fraco de cada chefe.</p>
+      <h2 class="sect-title" data-i18n="about_t">Sobre o jogo</h2>
+      <p><span data-i18n="about_p1">Space Breaker traz de volta a jogabilidade viciante do quebra-blocos, agora em uma aventura espacial moderna, com visual em alta definição, novas mecânicas e batalhas contra gigantes do espaço.</span></p>
+      <p><span data-i18n="about_p2">Arraste para mover a raquete, segure a esfera com o ímã, dispare lasers e descubra o ponto fraco de cada chefe.</span></p>
     </div>
     <div class="vline"></div>
     <div class="avail reveal" id="disponivel">
-      <h2 class="sect-title">Disponível para</h2>
+      <h2 class="sect-title" data-i18n="avail">Disponível para</h2>
       <div class="platform"><svg style="color:#7ee07e"><use href="#i-android"/></svg><span>ANDROID<small class="ver">APK gratuito</small></span></div>
-      <a class="btn apk-link" href="https://github.com/ricardoborges/space-breaker/releases/latest/download/SpaceBreaker.apk"><svg><use href="#i-download"/></svg>Baixar APK</a>
+      <a class="btn apk-link" href="https://github.com/ricardoborges/space-breaker/releases/latest/download/SpaceBreaker.apk"><svg><use href="#i-download"/></svg><span data-i18n="dl_btn">Baixar APK</span></a>
     </div>
   </div>
 </section>
 
 <section id="recursos">
   <div class="wrap">
-    <p class="eyebrow reveal">Arsenal completo</p>
-    <h2 class="reveal">Mais que <em>quebrar blocos</em></h2>
-    <p class="sub reveal">Cada fase mistura reflexo e estratégia: escolha quais power-ups pegar, desvie de inimigos e descubra como abrir caminho pela blindagem.</p>
+    <p class="eyebrow reveal" data-i18n="eyebrow1">Arsenal completo</p>
+    <h2 class="reveal" data-i18n="feat_h2">Mais que <em>quebrar blocos</em></h2>
+    <p class="sub reveal"><span data-i18n="feat_sub">Cada fase mistura reflexo e estratégia: escolha quais power-ups pegar, desvie de inimigos e descubra como abrir caminho pela blindagem.</span></p>
     <div class="cards">
-      <div class="card reveal"><img src="img/pu_expand.webp" alt=""><h3>RAQUETE 3X</h3><p>Cada cápsula de expansão aumenta a raquete em 50%, até o triplo do tamanho. O bônus segue com você entre as fases e só se perde junto com a bola.</p></div>
-      <div class="card reveal"><img src="img/pu_gun.webp" alt=""><h3>LASER E CANHÃO</h3><p>O laser temporário evolui em três níveis: simples, duplo e triplo. A partir da fase 4 aparece o canhão permanente, que só se perde junto com a bola.</p></div>
-      <div class="card reveal"><img src="img/armor_0.webp" alt=""><h3>BLOCOS BLINDADOS</h3><p>Placas de liga pesada que aguentam vários impactos e mal sentem o laser. Pedra rachada e metal indestrutível completam o desafio.</p></div>
-      <div class="card reveal"><img src="img/pu_speed.webp" alt=""><h3>TURBO</h3><p>A esfera dispara mais rápido por alguns segundos — e cada bloco quebrado vale pontos em dobro.</p></div>
-      <div class="card reveal"><img src="img/pu_life.webp" alt=""><h3>VIDA EXTRA</h3><p>3 vidas e 3 bolas por vida. Deixou a bola cair? Gasta uma bola e segue a fase de onde parou. Sem bolas, perde uma vida e recomeça a fase. Em cada fase desce uma vida extra; pegue antes que ela escape.</p></div>
-      <div class="card reveal"><h3>E MUITO MAIS</h3><p>Ímã, multibola, escudo de energia, bola de fogo, câmera lenta e cápsulas misteriosas. Cuidado com as cápsulas vermelhas: encolher, bola descontrolada e raquete congelada.</p>
-        <div class="pu-row"><img src="img/pu_magnet.webp" alt="Ímã"><img src="img/pu_multi.webp" alt="Multibola"><img src="img/pu_shield.webp" alt="Escudo"><img src="img/pu_fire.webp" alt="Bola de fogo"><img src="img/pu_slow.webp" alt="Câmera lenta"><img src="img/pu_skull.webp" alt="Encolher"><img src="img/pu_chaos.webp" alt="Bola descontrolada"><img src="img/pu_numb.webp" alt="Raquete congelada"></div>
+      <div class="card reveal"><img src="img/pu_expand.webp" alt=""><h3 data-i18n="c1h">RAQUETE 3X</h3><p><span data-i18n="c1p">Cada cápsula de expansão aumenta a raquete em 50%, até o triplo do tamanho. O bônus segue com você entre as fases e só se perde junto com a bola.</span></p></div>
+      <div class="card reveal"><img src="img/pu_gun.webp" alt=""><h3 data-i18n="c2h">LASER E CANHÃO</h3><p><span data-i18n="c2p">O laser temporário evolui em três níveis: simples, duplo e triplo. A partir da fase 4 aparece o canhão permanente, que só se perde junto com a bola.</span></p></div>
+      <div class="card reveal"><img src="img/armor_0.webp" alt=""><h3 data-i18n="c3h">BLOCOS BLINDADOS</h3><p><span data-i18n="c3p">Placas de liga pesada que aguentam vários impactos e mal sentem o laser. Pedra rachada e metal indestrutível completam o desafio.</span></p></div>
+      <div class="card reveal"><img src="img/ship_hunter.webp" alt=""><h3 data-i18n="c4h">NAVES INIMIGAS</h3><p><span data-i18n="c4p">Oito tipos de naves invadem as fases: caças velozes, tanques, drones, sentinelas com escudo e bombardeiros. Elas atiram um disparo por vez — dá para desviar ou rebater com a bola.</span></p></div>
+      <div class="card reveal"><img src="img/pu_life.webp" alt=""><h3 data-i18n="c5h">VIDA EXTRA</h3><p><span data-i18n="c5p">3 vidas e 3 bolas por vida. Deixou a bola cair? Gasta uma bola e segue a fase de onde parou. Sem bolas, perde uma vida e recomeça a fase. Em cada fase desce uma vida extra; pegue antes que ela escape.</span></p></div>
+      <div class="card reveal"><h3 data-i18n="c6h">E MUITO MAIS</h3><p><span data-i18n="c6p">Turbo, ímã, multibola, escudo de energia, bola de fogo, câmera lenta e cápsulas misteriosas. Cuidado com as cápsulas vermelhas: encolher, bola descontrolada e raquete congelada.</span></p>
+        <div class="pu-row"><img src="img/pu_speed.webp" alt="Turbo"><img src="img/pu_magnet.webp" alt="Ímã"><img src="img/pu_multi.webp" alt="Multibola"><img src="img/pu_shield.webp" alt="Escudo"><img src="img/pu_fire.webp" alt="Bola de fogo"><img src="img/pu_slow.webp" alt="Câmera lenta"><img src="img/pu_skull.webp" alt="Encolher"><img src="img/pu_chaos.webp" alt="Bola descontrolada"><img src="img/pu_numb.webp" alt="Raquete congelada"></div>
       </div>
     </div>
   </div>
@@ -323,57 +336,57 @@ footer a { color: var(--cyan-2); }
 
 <section class="bosses" id="chefes">
   <div class="wrap">
-    <span class="alert reveal">⚠ ALERTA: CHEFE ⚠</span>
-    <h2 class="reveal">Depois de cada 3 fases, <em>um colosso</em></h2>
-    <p class="sub reveal">Núcleos alienígenas que se defendem, mudam de posição, erguem escudos e atacam a raquete. Para vencê-los, é preciso destruir as partes certas. Quer ir direto ao ponto? O <strong>Modo Chefes</strong> coloca você contra todos eles em sequência.</p>
+    <span class="alert reveal" data-i18n="alert">⚠ ALERTA: CHEFE ⚠</span>
+    <h2 class="reveal" data-i18n="boss_h2">Depois de cada 3 fases, <em>um colosso</em></h2>
+    <p class="sub reveal"><span data-i18n="boss_sub">Núcleos alienígenas que se defendem, mudam de posição, erguem escudos e atacam a raquete. Para vencê-los, é preciso destruir as partes certas. Quer ir direto ao ponto? O <strong>Modo Chefes</strong> coloca você contra todos eles em sequência.</span></p>
     <div class="boss-list">
-      <article class="bcard reveal"><div class="art"><img src="img/b0.webp" alt="Núcleo Orbital"></div><span class="tag">APÓS A FASE 3</span><h3>Núcleo Orbital</h3><p>O primeiro desafio: uma esfera blindada com duas torretas, ideal para aprender. Cada chefe seguinte é mais duro.</p></article>
-      <article class="bcard reveal"><div class="art"><img src="img/b1.webp" alt="Nave-Mãe Xel'Thar"></div><span class="tag">APÓS A FASE 6</span><h3>Nave-Mãe Xel'Thar</h3><p>Asas de energia violeta e um canhão de plasma que varre a arena.</p></article>
-      <article class="bcard reveal"><div class="art"><img src="img/b2.webp" alt="Cruzador Xel'Thar"></div><span class="tag">APÓS A FASE 9</span><h3>Cruzador Xel'Thar</h3><p>O mais largo e agressivo, com rajadas triplas no estado crítico.</p></article>
+      <article class="bcard reveal"><div class="art"><img src="img/b0.webp" alt="Núcleo Orbital"></div><span class="tag" data-i18n="tag3">APÓS A FASE 3</span><h3 data-i18n="b0h">Núcleo Orbital</h3><p><span data-i18n="b0p">O primeiro desafio: uma esfera blindada com duas torretas, ideal para aprender. Cada chefe seguinte é mais duro.</span></p></article>
+      <article class="bcard reveal"><div class="art"><img src="img/b1.webp" alt="Nave-Mãe Xel'Thar"></div><span class="tag" data-i18n="tag6">APÓS A FASE 6</span><h3 data-i18n="b1h">Nave-Mãe Xel'Thar</h3><p><span data-i18n="b1p">Asas de energia violeta e um canhão de plasma que varre a arena.</span></p></article>
+      <article class="bcard reveal"><div class="art"><img src="img/b2.webp" alt="Cruzador Xel'Thar"></div><span class="tag" data-i18n="tag9">APÓS A FASE 9</span><h3 data-i18n="b2h">Cruzador Xel'Thar</h3><p><span data-i18n="b2p">O mais largo e agressivo, com rajadas triplas no estado crítico.</span></p></article>
     </div>
     <div class="mechs">
-      <div class="mech reveal"><b>TORRETAS</b>O núcleo é blindado até você derrubar as torretas.</div>
-      <div class="mech reveal"><b>ESCUDOS</b>Cúpulas hexagonais e barreiras de blocos surgem do nada.</div>
-      <div class="mech reveal"><b>RAIO CARREGADO</b>Um aviso ⚠ marca onde o feixe vai cair. Saia da frente!</div>
-      <div class="mech reveal"><b>3 FASES</b>A cada terço de vida ele fica mais feroz e ergue novas defesas.</div>
+      <div class="mech reveal"><span data-i18n="m1"><b>TORRETAS</b>O núcleo é blindado até você derrubar as torretas.</span></div>
+      <div class="mech reveal"><span data-i18n="m2"><b>ESCUDOS</b>Cúpulas hexagonais e barreiras de blocos surgem do nada.</span></div>
+      <div class="mech reveal"><span data-i18n="m3"><b>RAIO CARREGADO</b>Um aviso ⚠ marca onde o feixe vai cair. Saia da frente!</span></div>
+      <div class="mech reveal"><span data-i18n="m4"><b>3 FASES</b>A cada terço de vida ele fica mais feroz e ergue novas defesas.</span></div>
     </div>
   </div>
 </section>
 
 <section id="galeria">
   <div class="wrap">
-    <p class="eyebrow reveal">Galeria</p>
-    <h2 class="reveal">Direto do <em>jogo</em></h2>
+    <p class="eyebrow reveal" data-i18n="gal_eb">Galeria</p>
+    <h2 class="reveal" data-i18n="gal_h2">Direto do <em>jogo</em></h2>
   </div>
   <div class="wrap gallery">
-    <figure><img src="img/shot-beam.webp" alt="Núcleo Orbital disparando o raio" width="405" height="720"><figcaption>Raio carregado</figcaption></figure>
-    <figure><img src="img/shot-alert.webp" alt="Alerta de chefe" width="405" height="720"><figcaption>Entrada do chefe</figcaption></figure>
-    <figure><img src="img/shot-level.webp" alt="Fase com blocos" width="405" height="720"><figcaption>Fases clássicas</figcaption></figure>
-    <figure><img src="img/shot-cruzador.webp" alt="Cruzador Xel'Thar disparando" width="405" height="720"><figcaption>Cruzador Xel'Thar</figcaption></figure>
-    <figure><img src="img/shot-core.webp" alt="Núcleo exposto" width="405" height="720"><figcaption>Núcleo exposto</figcaption></figure>
-    <figure><img src="img/shot-navemae.webp" alt="Nave-Mãe Xel'Thar e arma bônus" width="405" height="720"><figcaption>Arma bônus</figcaption></figure>
-    <figure><img src="img/shot-menu.webp" alt="Menu principal" width="405" height="720"><figcaption>Menu</figcaption></figure>
+    <figure><img src="img/shot-beam.webp" alt="Núcleo Orbital disparando o raio" width="405" height="720"><figcaption data-i18n="f_beam">Raio carregado</figcaption></figure>
+    <figure><img src="img/shot-alert.webp" alt="Alerta de chefe" width="405" height="720"><figcaption data-i18n="f_alert">Entrada do chefe</figcaption></figure>
+    <figure><img src="img/shot-level.webp" alt="Fase com blocos" width="405" height="720"><figcaption data-i18n="f_level">Fases clássicas</figcaption></figure>
+    <figure><img src="img/shot-cruzador.webp" alt="Cruzador Xel'Thar disparando" width="405" height="720"><figcaption data-i18n="b2h">Cruzador Xel'Thar</figcaption></figure>
+    <figure><img src="img/shot-core.webp" alt="Núcleo exposto" width="405" height="720"><figcaption data-i18n="f_core">Núcleo exposto</figcaption></figure>
+    <figure><img src="img/shot-navemae.webp" alt="Nave-Mãe Xel'Thar e arma bônus" width="405" height="720"><figcaption data-i18n="f_bonus">Arma bônus</figcaption></figure>
+    <figure><img src="img/shot-menu.webp" alt="Menu principal" width="405" height="720"><figcaption data-i18n="f_menu">Menu</figcaption></figure>
   </div>
 </section>
 
 <section class="download center" id="baixar">
   <div class="wrap">
-    <p class="eyebrow reveal">Grátis</p>
-    <h2 class="reveal">Pronto para <em>decolar?</em></h2>
+    <p class="eyebrow reveal" data-i18n="free">Grátis</p>
+    <h2 class="reveal" data-i18n="dl_h2">Pronto para <em>decolar?</em></h2>
     <div class="steps">
-      <div class="step reveal"><div class="n">01</div><p>Toque em <b>Baixar APK</b> no seu celular Android.</p></div>
-      <div class="step reveal"><div class="n">02</div><p>Abra o arquivo e, se pedido, permita <b>instalar apps desconhecidos</b> para o navegador.</p></div>
-      <div class="step reveal"><div class="n">03</div><p>Instale, abra o <b>Space Breaker</b> e quebre tudo.</p></div>
+      <div class="step reveal"><div class="n">01</div><p><span data-i18n="s1">Toque em <b>Baixar APK</b> no seu celular Android.</span></p></div>
+      <div class="step reveal"><div class="n">02</div><p><span data-i18n="s2">Abra o arquivo e, se pedido, permita <b>instalar apps desconhecidos</b> para o navegador.</span></p></div>
+      <div class="step reveal"><div class="n">03</div><p><span data-i18n="s3">Instale, abra o <b>Space Breaker</b> e quebre tudo.</span></p></div>
     </div>
-    <a class="btn apk-link reveal" style="font-size:20px;padding:18px 40px" href="https://github.com/ricardoborges/space-breaker/releases/latest/download/SpaceBreaker.apk"><svg><use href="#i-download"/></svg>Baixar APK</a>
-    <p class="note"><span class="ver">Versão mais recente</span> · build de teste · todas as versões em <a href="https://github.com/ricardoborges/space-breaker/releases" style="color:var(--cyan-2)">GitHub Releases</a></p>
+    <a class="btn apk-link reveal" style="font-size:20px;padding:18px 40px" href="https://github.com/ricardoborges/space-breaker/releases/latest/download/SpaceBreaker.apk"><svg><use href="#i-download"/></svg><span data-i18n="dl_btn">Baixar APK</span></a>
+    <p class="note"><span class="ver">Versão mais recente</span><span data-i18n="note"> · build de teste · todas as versões em </span><a href="https://github.com/ricardoborges/space-breaker/releases" style="color:var(--cyan-2)">GitHub Releases</a></p>
   </div>
 </section>
 
 <footer>
   <div class="wrap">
-    <span>© 2026 Space Breaker · feito com <a href="https://godotengine.org">Godot Engine</a></span>
-    <span><a href="https://github.com/ricardoborges/space-breaker">Código no GitHub</a> · fonte Orbitron (OFL)</span>
+    <span>© 2026 Space Breaker · <span data-i18n="made">feito com</span> <a href="https://godotengine.org">Godot Engine</a></span>
+    <span><a href="https://github.com/ricardoborges/space-breaker"><span data-i18n="code">Código no GitHub</span></a><span data-i18n="font"> · fonte Orbitron (OFL)</span></span>
   </div>
 </footer>
 
@@ -384,15 +397,56 @@ footer a { color: var(--cyan-2); }
   const links = [...document.querySelectorAll("nav ul a")];
   const spy = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) links.forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + e.target.id)); }), { rootMargin: "-45% 0px -50% 0px" });
   ["top", "sobre", "recursos", "chefes", "galeria", "baixar"].forEach(id => { const el = document.getElementById(id); if (el) spy.observe(el); });
+
+  // ---- idiomas: pt (original no HTML), en, es, fr, de
+  const LANGS = ["pt", "en", "es", "fr", "de"];
+  const I18N = {"nav_home": ["Home", "Inicio", "Accueil", "Start"], "nav_game": ["The Game", "El juego", "Le jeu", "Das Spiel"], "nav_feat": ["Features", "Funciones", "Fonctions", "Features"], "nav_boss": ["Bosses", "Jefes", "Boss", "Bosse"], "nav_gal": ["Gallery", "Galería", "Galerie", "Galerie"], "nav_dl": ["Download", "Descargar", "Télécharger", "Download"], "support": ["Support<span class=\"hide-sm\"> the Project</span>", "Apoya<span class=\"hide-sm\"> el proyecto</span>", "Soutenir<span class=\"hide-sm\"> le projet</span>", "Unterstützen<span class=\"hide-sm\"></span>"], "kicker": ["A modern space brick breaker", "Un rompeladrillos espacial moderno", "Un casse-briques spatial moderne", "Ein moderner Blockbrecher im Weltall"], "tagline": ["BREAK • SHOOT • UPGRADE", "ROMPE • DISPARA • EVOLUCIONA", "CASSE • TIRE • ÉVOLUE", "BRECHEN • SCHIESSEN • AUFRÜSTEN"], "lead": ["Timeless brick-breaking action with modern visuals, new mechanics, epic bosses and the chaos of deep space.", "La acción atemporal de romper ladrillos con estética moderna, nuevas mecánicas, jefes épicos y el caos del espacio profundo.", "L'action intemporelle du casse-briques avec un look moderne, de nouvelles mécaniques, des boss épiques et le chaos de l'espace profond.", "Zeitlose Blockbrecher-Action mit moderner Optik, neuen Mechaniken, epischen Bossen und dem Chaos des tiefen Weltalls."], "cta_play": ["Play Now", "Jugar ahora", "Jouer maintenant", "Jetzt spielen"], "cta_free": ["Free APK", "APK gratis", "APK gratuit", "Gratis-APK"], "min_os": ["Android 7.0 or later", "Android 7.0 o superior", "Android 7.0 ou supérieur", "Android 7.0 oder höher"], "strip1": ["30 levels with<br>rising challenge", "30 niveles con<br>desafío creciente", "30 niveaux au<br>défi croissant", "30 Level mit<br>steigender Schwierigkeit"], "strip2": ["Epic, smart<br>bosses", "Jefes épicos<br>e inteligentes", "Boss épiques<br>et intelligents", "Epische, schlaue<br>Bosse"], "strip3": ["Power-ups, turbo<br>and extra lives", "Potenciadores, turbo<br>y vidas extra", "Bonus, turbo<br>et vies en plus", "Power-ups, Turbo<br>und Extraleben"], "strip4": ["Enemy ships<br>and armored blocks", "Naves enemigas<br>y bloques blindados", "Vaisseaux ennemis<br>et blocs blindés", "Feindliche Schiffe<br>und Panzerblöcke"], "strip5": ["Paddle up to 3x<br>and permanent cannon", "Paleta hasta 3x<br>y cañón permanente", "Raquette jusqu'à 3x<br>et canon permanent", "Schläger bis 3x<br>und Dauerkanone"], "about_t": ["About the game", "Sobre el juego", "À propos du jeu", "Über das Spiel"], "about_p1": ["Space Breaker brings back addictive brick-breaking gameplay, now as a modern space adventure with high-definition visuals, new mechanics and battles against space giants.", "Space Breaker recupera la jugabilidad adictiva de romper ladrillos, ahora en una aventura espacial moderna, con gráficos en alta definición, nuevas mecánicas y batallas contra gigantes del espacio.", "Space Breaker ramène le gameplay addictif du casse-briques dans une aventure spatiale moderne, avec des graphismes haute définition, de nouvelles mécaniques et des combats contre des géants de l'espace.", "Space Breaker bringt das süchtig machende Blockbrecher-Gameplay zurück – jetzt als modernes Weltraumabenteuer mit HD-Grafik, neuen Mechaniken und Kämpfen gegen Weltraumgiganten."], "about_p2": ["Drag to move the paddle, catch the orb with the magnet, fire lasers and find each boss's weak spot.", "Arrastra para mover la paleta, atrapa la esfera con el imán, dispara láseres y descubre el punto débil de cada jefe.", "Glissez pour déplacer la raquette, retenez la sphère avec l'aimant, tirez au laser et trouvez le point faible de chaque boss.", "Ziehe, um den Schläger zu bewegen, halte die Kugel mit dem Magneten, feuere Laser ab und finde die Schwachstelle jedes Bosses."], "avail": ["Available for", "Disponible para", "Disponible sur", "Verfügbar für"], "dl_btn": ["Download APK", "Descargar APK", "Télécharger l'APK", "APK herunterladen"], "eyebrow1": ["Full arsenal", "Arsenal completo", "Arsenal complet", "Volles Arsenal"], "feat_h2": ["More than <em>breaking blocks</em>", "Más que <em>romper ladrillos</em>", "Plus que <em>casser des briques</em>", "Mehr als <em>Blöcke zerschlagen</em>"], "feat_sub": ["Every level mixes reflexes and strategy: pick which power-ups to grab, dodge enemies and figure out how to break through the armor.", "Cada nivel mezcla reflejos y estrategia: elige qué potenciadores atrapar, esquiva enemigos y descubre cómo abrirte paso por el blindaje.", "Chaque niveau mêle réflexes et stratégie : choisissez les bonus à attraper, esquivez les ennemis et trouvez comment percer le blindage.", "Jedes Level verbindet Reflexe und Strategie: Wähle deine Power-ups, weiche Feinden aus und finde einen Weg durch die Panzerung."], "c1h": ["PADDLE 3X", "PALETA 3X", "RAQUETTE 3X", "SCHLÄGER 3X"], "c1p": ["Each expand capsule grows the paddle by 50%, up to triple size. The bonus carries over between levels and is only lost with the ball.", "Cada cápsula de expansión agranda la paleta un 50%, hasta el triple de tamaño. El bono te acompaña entre niveles y solo se pierde con la bola.", "Chaque capsule d'agrandissement élargit la raquette de 50 %, jusqu'au triple de sa taille. Le bonus vous suit d'un niveau à l'autre et ne se perd qu'avec la balle.", "Jede Vergrößerungskapsel macht den Schläger 50 % breiter, bis zur dreifachen Größe. Der Bonus bleibt zwischen den Leveln erhalten und geht nur mit dem Ball verloren."], "c2h": ["LASER &amp; CANNON", "LÁSER Y CAÑÓN", "LASER ET CANON", "LASER &amp; KANONE"], "c2p": ["The temporary laser has three levels: single, double and triple. From level 4 on, the permanent cannon shows up — it's only lost with the ball.", "El láser temporal evoluciona en tres niveles: simple, doble y triple. Desde el nivel 4 aparece el cañón permanente, que solo se pierde con la bola.", "Le laser temporaire évolue sur trois niveaux : simple, double et triple. Dès le niveau 4 apparaît le canon permanent, qui ne se perd qu'avec la balle.", "Der temporäre Laser hat drei Stufen: einfach, doppelt und dreifach. Ab Level 4 gibt es die Dauerkanone, die nur mit dem Ball verloren geht."], "c3h": ["ARMORED BLOCKS", "BLOQUES BLINDADOS", "BLOCS BLINDÉS", "PANZERBLÖCKE"], "c3p": ["Heavy-alloy plates that take many hits and barely feel the laser. Cracked stone and indestructible metal round out the challenge.", "Placas de aleación pesada que aguantan muchos golpes y apenas sienten el láser. Piedra agrietada y metal indestructible completan el desafío.", "Des plaques d'alliage lourd qui encaissent de nombreux coups et sentent à peine le laser. Pierre fissurée et métal indestructible complètent le défi.", "Schwere Legierungsplatten, die viele Treffer aushalten und den Laser kaum spüren. Rissiger Stein und unzerstörbares Metall runden die Herausforderung ab."], "c4h": ["ENEMY SHIPS", "NAVES ENEMIGAS", "VAISSEAUX ENNEMIS", "FEINDLICHE SCHIFFE"], "c4p": ["Eight kinds of ships invade the levels: fast fighters, tanks, drones, shielded sentinels and bombers. They fire one shot at a time — dodge it or knock it out with the ball.", "Ocho tipos de naves invaden los niveles: cazas veloces, tanques, drones, centinelas con escudo y bombarderos. Disparan un tiro a la vez: puedes esquivarlo o destruirlo con la bola.", "Huit types de vaisseaux envahissent les niveaux : chasseurs rapides, tanks, drones, sentinelles à bouclier et bombardiers. Ils tirent un seul coup à la fois : esquivez-le ou détruisez-le avec la balle.", "Acht Schiffstypen dringen in die Level ein: schnelle Jäger, Panzer, Drohnen, Wächter mit Schild und Bomber. Sie feuern immer nur einen Schuss – weiche aus oder zerstöre ihn mit dem Ball."], "c5h": ["EXTRA LIFE", "VIDA EXTRA", "VIE EN PLUS", "EXTRALEBEN"], "c5p": ["3 lives with 3 balls each. Dropped the ball? You spend one and keep playing where you left off. Out of balls, you lose a life and the level restarts. Each level drops one extra life — grab it before it escapes.", "3 vidas y 3 bolas por vida. ¿Se te cayó la bola? Gastas una y sigues donde estabas. Sin bolas, pierdes una vida y el nivel se reinicia. En cada nivel cae una vida extra: atrápala antes de que escape.", "3 vies et 3 balles par vie. Balle perdue ? Vous en dépensez une et reprenez là où vous en étiez. Sans balles, vous perdez une vie et le niveau recommence. Chaque niveau fait tomber une vie en plus : attrapez-la avant qu'elle ne s'échappe.", "3 Leben mit je 3 Bällen. Ball verloren? Du verbrauchst einen und spielst dort weiter, wo du warst. Ohne Bälle verlierst du ein Leben und das Level beginnt neu. In jedem Level fällt ein Extraleben – schnapp es dir, bevor es entwischt."], "c6h": ["AND MUCH MORE", "Y MUCHO MÁS", "ET BIEN PLUS", "UND VIEL MEHR"], "c6p": ["Turbo, magnet, multiball, energy shield, fireball, slow motion and mystery capsules. Watch out for red capsules: shrink, runaway ball and frozen paddle.", "Turbo, imán, multibola, escudo de energía, bola de fuego, cámara lenta y cápsulas misteriosas. Cuidado con las cápsulas rojas: encoger, bola descontrolada y paleta congelada.", "Turbo, aimant, multiballe, bouclier d'énergie, boule de feu, ralenti et capsules mystère. Attention aux capsules rouges : rétrécissement, balle folle et raquette gelée.", "Turbo, Magnet, Multiball, Energieschild, Feuerball, Zeitlupe und Mystery-Kapseln. Vorsicht vor roten Kapseln: Schrumpfen, wilder Ball und eingefrorener Schläger."], "alert": ["⚠ WARNING: BOSS ⚠", "⚠ ALERTA: JEFE ⚠", "⚠ ALERTE : BOSS ⚠", "⚠ ACHTUNG: BOSS ⚠"], "boss_h2": ["After every 3 levels, <em>a colossus</em>", "Tras cada 3 niveles, <em>un coloso</em>", "Tous les 3 niveaux, <em>un colosse</em>", "Nach je 3 Leveln <em>ein Koloss</em>"], "boss_sub": ["Alien cores that defend themselves, shift position, raise shields and attack your paddle. To beat them, you must destroy the right parts. Want to cut to the chase? <strong>Boss Rush</strong> pits you against all of them in a row.", "Núcleos alienígenas que se defienden, cambian de posición, levantan escudos y atacan la paleta. Para vencerlos hay que destruir las partes correctas. ¿Quieres ir al grano? El <strong>Modo Jefes</strong> te enfrenta a todos seguidos.", "Des noyaux extraterrestres qui se défendent, changent de position, dressent des boucliers et attaquent la raquette. Pour les vaincre, il faut détruire les bonnes parties. Envie d'aller droit au but ? Le <strong>Mode Boss</strong> vous oppose à tous, l'un après l'autre.", "Außerirdische Kerne, die sich verteidigen, die Position wechseln, Schilde errichten und den Schläger angreifen. Um sie zu besiegen, musst du die richtigen Teile zerstören. Direkt zur Sache? Im <strong>Boss-Modus</strong> trittst du gegen alle nacheinander an."], "tag3": ["AFTER LEVEL 3", "TRAS EL NIVEL 3", "APRÈS LE NIVEAU 3", "NACH LEVEL 3"], "tag6": ["AFTER LEVEL 6", "TRAS EL NIVEL 6", "APRÈS LE NIVEAU 6", "NACH LEVEL 6"], "tag9": ["AFTER LEVEL 9", "TRAS EL NIVEL 9", "APRÈS LE NIVEAU 9", "NACH LEVEL 9"], "b0h": ["Orbital Core", "Núcleo Orbital", "Noyau Orbital", "Orbitalkern"], "b0p": ["The first challenge: an armored sphere with two turrets, perfect for learning. Each boss after it is tougher.", "El primer desafío: una esfera blindada con dos torretas, ideal para aprender. Cada jefe siguiente es más duro.", "Le premier défi : une sphère blindée à deux tourelles, idéale pour apprendre. Chaque boss suivant est plus coriace.", "Die erste Herausforderung: eine gepanzerte Kugel mit zwei Geschützen – ideal zum Lernen. Jeder weitere Boss ist härter."], "b1h": ["Xel'Thar Mothership", "Nave nodriza Xel'Thar", "Vaisseau-mère Xel'Thar", "Xel'Thar-Mutterschiff"], "b1p": ["Violet energy wings and a plasma cannon that sweeps the arena.", "Alas de energía violeta y un cañón de plasma que barre la arena.", "Des ailes d'énergie violette et un canon à plasma qui balaie l'arène.", "Violette Energieflügel und eine Plasmakanone, die die Arena bestreicht."], "b2h": ["Xel'Thar Cruiser", "Crucero Xel'Thar", "Croiseur Xel'Thar", "Xel'Thar-Kreuzer"], "b2p": ["The widest and most aggressive, with triple bursts when critical.", "El más ancho y agresivo, con ráfagas triples en estado crítico.", "Le plus large et le plus agressif, avec des rafales triples en phase critique.", "Der breiteste und aggressivste, mit Dreifachsalven im kritischen Zustand."], "m1": ["<b>TURRETS</b>The core is armored until you take out the turrets.", "<b>TORRETAS</b>El núcleo está blindado hasta que derribes las torretas.", "<b>TOURELLES</b>Le noyau reste blindé tant que vous n'avez pas abattu les tourelles.", "<b>GESCHÜTZE</b>Der Kern ist gepanzert, bis du die Geschütze ausschaltest."], "m2": ["<b>SHIELDS</b>Hexagonal domes and block barriers appear out of nowhere.", "<b>ESCUDOS</b>Cúpulas hexagonales y barreras de bloques surgen de la nada.", "<b>BOUCLIERS</b>Des dômes hexagonaux et des barrières de blocs surgissent de nulle part.", "<b>SCHILDE</b>Sechseckige Kuppeln und Blockbarrieren tauchen aus dem Nichts auf."], "m3": ["<b>CHARGED BEAM</b>A ⚠ warning marks where the beam will strike. Get out of the way!", "<b>RAYO CARGADO</b>Un aviso ⚠ marca dónde caerá el rayo. ¡Apártate!", "<b>RAYON CHARGÉ</b>Un signal ⚠ indique où le rayon va frapper. Écartez-vous !", "<b>GELADENER STRAHL</b>Eine ⚠-Warnung zeigt, wo der Strahl einschlägt. Aus dem Weg!"], "m4": ["<b>3 PHASES</b>With every third of its health lost, it gets fiercer and raises new defenses.", "<b>3 FASES</b>Con cada tercio de vida perdido se vuelve más feroz y levanta nuevas defensas.", "<b>3 PHASES</b>À chaque tiers de vie perdu, il devient plus féroce et dresse de nouvelles défenses.", "<b>3 PHASEN</b>Mit jedem verlorenen Drittel seiner Energie wird er wilder und errichtet neue Abwehr."], "gal_eb": ["Gallery", "Galería", "Galerie", "Galerie"], "gal_h2": ["Straight from <em>the game</em>", "Directo del <em>juego</em>", "Tout droit du <em>jeu</em>", "Direkt aus dem <em>Spiel</em>"], "f_beam": ["Charged beam", "Rayo cargado", "Rayon chargé", "Geladener Strahl"], "f_alert": ["Boss entrance", "Entrada del jefe", "Arrivée du boss", "Boss-Auftritt"], "f_level": ["Classic levels", "Niveles clásicos", "Niveaux classiques", "Klassische Level"], "f_core": ["Core exposed", "Núcleo expuesto", "Noyau exposé", "Freigelegter Kern"], "f_bonus": ["Bonus weapon", "Arma extra", "Arme bonus", "Bonuswaffe"], "f_menu": ["Menu", "Menú", "Menu", "Menü"], "free": ["Free", "Gratis", "Gratuit", "Kostenlos"], "dl_h2": ["Ready for <em>liftoff?</em>", "¿Listo para <em>despegar?</em>", "Prêt à <em>décoller ?</em>", "Bereit zum <em>Abheben?</em>"], "s1": ["Tap <b>Download APK</b> on your Android phone.", "Toca <b>Descargar APK</b> en tu móvil Android.", "Touchez <b>Télécharger l'APK</b> sur votre téléphone Android.", "Tippe auf deinem Android-Handy auf <b>APK herunterladen</b>."], "s2": ["Open the file and, if asked, allow your browser to <b>install unknown apps</b>.", "Abre el archivo y, si se te pide, permite <b>instalar apps desconocidas</b> al navegador.", "Ouvrez le fichier et, si demandé, autorisez le navigateur à <b>installer des applis inconnues</b>.", "Öffne die Datei und erlaube dem Browser bei Nachfrage, <b>unbekannte Apps zu installieren</b>."], "s3": ["Install, open <b>Space Breaker</b> and smash everything.", "Instala, abre <b>Space Breaker</b> y rómpelo todo.", "Installez, ouvrez <b>Space Breaker</b> et cassez tout.", "Installieren, <b>Space Breaker</b> öffnen und alles zerlegen."], "note": [" · test build · all versions on ", " · versión de prueba · todas las versiones en ", " · version de test · toutes les versions sur ", " · Testversion · alle Versionen auf "], "made": ["made with", "hecho con", "fait avec", "erstellt mit"], "code": ["Code on GitHub", "Código en GitHub", "Code sur GitHub", "Code auf GitHub"], "font": [" · font Orbitron (OFL)", " · fuente Orbitron (OFL)", " · police Orbitron (OFL)", " · Schrift Orbitron (OFL)"]};
+  const META = {"title": ["Space Breaker — break blocks in space", "Space Breaker — rompe bloques en el espacio", "Space Breaker — cassez des briques dans l'espace", "Space Breaker — Blöcke zerschlagen im All"], "desc": ["Space Breaker: a space brick breaker for Android with power-ups, enemy ships, armored blocks and colossal bosses. Download the free APK.", "Space Breaker: rompeladrillos espacial para Android con potenciadores, naves enemigas, bloques blindados y jefes colosales. Descarga el APK gratis.", "Space Breaker : casse-briques spatial pour Android avec bonus, vaisseaux ennemis, blocs blindés et boss colossaux. Téléchargez l'APK gratuit.", "Space Breaker: Weltraum-Blockbrecher für Android mit Power-ups, feindlichen Schiffen, Panzerblöcken und gigantischen Bossen. Kostenloses APK herunterladen."], "ver": ["Version", "Versión", "Version", "Version"], "latest": ["Latest version", "Última versión", "Dernière version", "Neueste Version"]};
+  const PT = { title: document.title, desc: document.querySelector('meta[name="description"]').content, ver: "Versão", latest: "Versão mais recente" };
+  let lang = "pt", rel = null;
+  function m(k) { return lang === "pt" ? PT[k] : META[k][LANGS.indexOf(lang) - 1]; }
+  function renderVer() {
+    let txt = m("latest");
+    if (rel) {
+      const apk = (rel.assets || []).find(a => a.name === "SpaceBreaker.apk") || (rel.assets || []).find(a => a.name.endsWith(".apk"));
+      txt = m("ver") + " " + rel.tag_name.replace(/^v/, "") + (apk ? " · " + Math.round(apk.size / 1048576) + " MB" : "");
+    }
+    document.querySelectorAll(".ver").forEach(el => el.textContent = txt);
+  }
+  function setLang(l, save) {
+    lang = LANGS.includes(l) ? l : "en";
+    document.querySelectorAll("[data-i18n]").forEach(el => {
+      if (el.dataset.pt === undefined) el.dataset.pt = el.innerHTML;
+      const t = I18N[el.dataset.i18n];
+      el.innerHTML = lang === "pt" || !t ? el.dataset.pt : t[LANGS.indexOf(lang) - 1];
+    });
+    document.documentElement.lang = { pt: "pt-BR", en: "en-US", es: "es", fr: "fr", de: "de" }[lang];
+    document.title = m("title");
+    document.querySelector('meta[name="description"]').content = m("desc");
+    document.getElementById("lang").value = lang;
+    renderVer();
+    if (save) try { localStorage.setItem("lang", lang); } catch (e) {}
+  }
+  function detectLang() {
+    const q = new URLSearchParams(location.search).get("lang");
+    if (q) return q;
+    try { const s = localStorage.getItem("lang"); if (s) return s; } catch (e) {}
+    for (const l of navigator.languages || [navigator.language || ""]) {
+      const p = l.slice(0, 2).toLowerCase();
+      if (LANGS.includes(p)) return p;
+    }
+    return "en";
+  }
+  document.getElementById("lang").addEventListener("change", e => setLang(e.target.value, true));
+  setLang(detectLang(), false);
   // versão e tamanho do APK mais recente
   fetch("https://api.github.com/repos/ricardoborges/space-breaker/releases/latest")
     .then(r => r.ok ? r.json() : null)
-    .then(rel => {
-      if (!rel) return;
-      const assets = rel.assets || [];
-      const apk = assets.find(a => a.name === "SpaceBreaker.apk") || assets.find(a => a.name.endsWith(".apk"));
-      const txt = "Versão " + rel.tag_name.replace(/^v/, "") + (apk ? " · " + Math.round(apk.size / 1048576) + " MB" : "");
-      document.querySelectorAll(".ver").forEach(el => el.textContent = txt);
+    .then(r => {
+      if (!r) return;
+      rel = r;
+      renderVer();
+      const apk = (r.assets || []).find(a => a.name === "SpaceBreaker.apk") || (r.assets || []).find(a => a.name.endsWith(".apk"));
       if (apk) document.querySelectorAll(".apk-link").forEach(a => a.href = apk.browser_download_url);
     })
     .catch(() => {});
