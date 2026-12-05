@@ -26,7 +26,7 @@ const BALL_SPEED_BASE := 600.0
 const BALL_SPEED_MAX := 1050.0
 const MAX_BALLS := 12
 var SHIELD_Y := 1180.0
-const POWERUP_CHANCE := 0.17
+const POWERUP_CHANCE := 0.27
 const POWERUP_FALL := 250.0
 const POWERUP_SIZE := 54.0
 const POWERUP_TIME := 12.0
@@ -65,7 +65,9 @@ const ARMOR_STAGES := ["armor_0", "armor_1", "armor_2", "armor_3"]
 
 const LEVELS := [
 	[  # 1
-		"........",
+		"bbbbbbbb",
+		"cccccccc",
+		"pppppppp",
 		"bbbbbbbb",
 		"cccccccc",
 		"tttttttt",
@@ -73,6 +75,8 @@ const LEVELS := [
 		"llllllll",
 	],
 	[  # 2
+		"rrrrrrrr",
+		"oooooooo",
 		"...yy...",
 		"..oyyo..",
 		".oooooo.",
@@ -81,12 +85,16 @@ const LEVELS := [
 	],
 	[  # 3
 		"pppppppp",
+		"vvvvvvvv",
+		"pppppppp",
 		"v.v..v.v",
 		"bbbbbbbb",
 		"c.cSSc.c",
 		"tttttttt",
 	],
 	[  # 4
+		"gggggggg",
+		"llllllll",
 		"...yy...",
 		"..oyyo..",
 		".roooor.",
@@ -95,6 +103,8 @@ const LEVELS := [
 		"..k..k..",
 	],
 	[  # 5
+		"yyyyyyyy",
+		"yoyoyoyo",
 		"gggggggg",
 		"lSllllSl",
 		"tttttttt",
@@ -103,6 +113,8 @@ const LEVELS := [
 		".pppppp.",
 	],
 	[  # 6
+		"kkkkkkkk",
+		"ksksksks",
 		"bbbbbbbb",
 		"#cccccc#",
 		"tttttttt",
@@ -111,6 +123,8 @@ const LEVELS := [
 		"yyyyyyyy",
 	],
 	[  # 7
+		"tttttttt",
+		"tctctctc",
 		"S.S..S.S",
 		"rrrrrrrr",
 		"oSooooSo",
@@ -119,6 +133,8 @@ const LEVELS := [
 		"kkkkkkkk",
 	],
 	[  # 8
+		"vvvvvvvv",
+		"vpvpvpvp",
 		"...SS...",
 		"..SrrS..",
 		".SryyrS.",
@@ -128,6 +144,8 @@ const LEVELS := [
 		"...bb...",
 	],
 	[  # 9
+		"llllllll",
+		"lglglglg",
 		"#cccccc#",
 		"#tSSSSt#",
 		"#tggggt#",
@@ -137,6 +155,8 @@ const LEVELS := [
 		"#A....A#",
 	],
 	[  # 10
+		"ssssssss",
+		"sysysysy",
 		"vvvvvvvv",
 		"p#pppp#p",
 		"pSppppSp",
@@ -145,6 +165,8 @@ const LEVELS := [
 		"cccccccc",
 	],
 	[  # 11
+		"bbbbbbbb",
+		"bcbcbcbc",
 		"#yyyyyy#",
 		"#SAAAAS#",
 		"#oooooo#",
@@ -154,6 +176,8 @@ const LEVELS := [
 		"##.SS.##",
 	],
 	[  # 12
+		"rrrrrrrr",
+		"rorororo",
 		"bpbpbpbp",
 		"pbpbpbpb",
 		"S.S.S.S.",
@@ -162,6 +186,8 @@ const LEVELS := [
 		"AA....AA",
 	],
 	[  # 13
+		"pppppppp",
+		"pvpvpvpv",
 		"SSSSSSSS",
 		"rrrrrrrr",
 		"kAkkkkAk",
@@ -172,6 +198,8 @@ const LEVELS := [
 	],
 	[  # 14
 		"gggggggg",
+		"glglglgl",
+		"gggggggg",
 		"lSlSlSlS",
 		"SlSlSlSl",
 		"tttttttt",
@@ -180,6 +208,8 @@ const LEVELS := [
 		"bbbbbbbb",
 	],
 	[  # 15
+		"yyyyyyyy",
+		"yoyoyoyo",
 		"rrrrrrrr",
 		"#SSSSSS#",
 		"kkkkkkkk",
@@ -189,6 +219,8 @@ const LEVELS := [
 		"ssssssss",
 	],
 	[  # 16
+		"kkkkkkkk",
+		"ksksksks",
 		"A.A..A.A",
 		"cccccccc",
 		"S#SSSS#S",
@@ -197,6 +229,8 @@ const LEVELS := [
 		"pAppppAp",
 	],
 	[  # 17
+		"tttttttt",
+		"tctctctc",
 		"SSS..SSS",
 		"SAS..SAS",
 		"SSS..SSS",
@@ -206,6 +240,8 @@ const LEVELS := [
 		"#..##..#",
 	],
 	[  # 18
+		"vvvvvvvv",
+		"vpvpvpvp",
 		"S#....#S",
 		"SAyyyyAS",
 		".AorroA.",
@@ -214,6 +250,8 @@ const LEVELS := [
 		"S#....#S",
 	],
 	[  # 19
+		"llllllll",
+		"lglglglg",
 		"S.S.S.S.",
 		"cAcAcAcA",
 		".S.S.S.S",
@@ -223,6 +261,8 @@ const LEVELS := [
 		"##....##",
 	],
 	[  # 20
+		"ssssssss",
+		"sysysysy",
 		"#S#SS#S#",
 		"AyyyyyyA",
 		"AoSooSoA",
@@ -232,6 +272,8 @@ const LEVELS := [
 		"SSSSSSSS",
 	],
 	[  # 21
+		"bbbbbbbb",
+		"bcbcbcbc",
 		"AAAAAAAA",
 		"AvvvvvvA",
 		"AvSSSSvA",
@@ -240,6 +282,8 @@ const LEVELS := [
 		"..cccc..",
 	],
 	[  # 22
+		"rrrrrrrr",
+		"rorororo",
 		"A.A.A.A.",
 		".S.S.S.S",
 		"rArArArA",
@@ -249,6 +293,8 @@ const LEVELS := [
 		"kkkkkkkk",
 	],
 	[  # 23
+		"pppppppp",
+		"pvpvpvpv",
 		"..SAAS..",
 		".SAyyAS.",
 		"SAyrryAS",
@@ -259,6 +305,8 @@ const LEVELS := [
 		"#......#",
 	],
 	[  # 24
+		"gggggggg",
+		"glglglgl",
 		"AAAAAAAA",
 		"SSSSSSSS",
 		"bbbbbbbb",
@@ -268,6 +316,8 @@ const LEVELS := [
 		"A#A..A#A",
 	],
 	[  # 25
+		"yyyyyyyy",
+		"yoyoyoyo",
 		"SASASASA",
 		"ASASASAS",
 		"pppppppp",
@@ -277,6 +327,8 @@ const LEVELS := [
 		"#..AA..#",
 	],
 	[  # 26
+		"kkkkkkkk",
+		"ksksksks",
 		"..AAAA..",
 		".AppppA.",
 		"ApSvvSpA",
@@ -286,6 +338,8 @@ const LEVELS := [
 		"..AAAA..",
 	],
 	[  # 27
+		"tttttttt",
+		"tctctctc",
 		"SASAASAS",
 		"AcSccScA",
 		"cttttttc",
@@ -295,6 +349,8 @@ const LEVELS := [
 		"llllllll",
 	],
 	[  # 28
+		"vvvvvvvv",
+		"vpvpvpvp",
 		"AAAAAAAA",
 		"A#SSSS#A",
 		"SAooooAS",
@@ -304,6 +360,8 @@ const LEVELS := [
 		"kkkkkkkk",
 	],
 	[  # 29
+		"llllllll",
+		"lglglglg",
 		"SSSSSSSS",
 		"AAAAAAAA",
 		"SbSbSbSb",
@@ -314,6 +372,8 @@ const LEVELS := [
 		"#.#..#.#",
 	],
 	[  # 30
+		"ssssssss",
+		"sysysysy",
 		"S#AAAA#S",
 		"ASSSSSSA",
 		"AkSkkSkA",
@@ -336,10 +396,12 @@ const POWERUPS := {
 	"magnet": {"tex": "pu_magnet", "color": Color("ff4d6d"), "weight": 3},
 	"life": {"tex": "pu_life", "color": Color("38b000"), "weight": 0},  # só pelo item de vida da fase
 	"speed": {"tex": "pu_speed", "color": Color("ffd23f"), "weight": 2},
-	"skull": {"tex": "pu_skull", "color": Color("e63946"), "weight": 2},
+	"skull": {"tex": "pu_skull", "color": Color("e63946"), "weight": 3},
+	"chaos": {"tex": "pu_chaos", "color": Color("ff3b3b"), "weight": 2},  # negativo: bola descontrolada
+	"numb": {"tex": "pu_numb", "color": Color("ff5a7a"), "weight": 2},    # negativo: raquete congelada
 	"mystery": {"tex": "pu_mystery", "color": Color("4cc9f0"), "weight": 1},
 }
-const TIMER_MAX := {"slow": POWERUP_TIME, "laser": POWERUP_TIME, "fire": POWERUP_TIME * 0.7, "magnet": MAGNET_TIME, "speed": 10.0}
+const TIMER_MAX := {"slow": POWERUP_TIME, "laser": POWERUP_TIME, "fire": POWERUP_TIME * 0.7, "magnet": MAGNET_TIME, "speed": 10.0, "chaos": 7.0, "numb": 6.0}
 const SPEED_MULT := 1.4            # turbo: bola mais rápida (e pontos em dobro)
 const MAX_LIVES := 5              # vidas = continues
 const BALLS_PER_LIFE := 3         # bolas extras a cada vida
@@ -367,7 +429,7 @@ var anims: Array = []      # {frames, pos, size, life, max_life, rot, vel}
 var particles: Array = []  # {pos, vel, life, max_life, color, size}
 var popups: Array = []     # {pos, text, life, color}
 
-var timers := {"slow": 0.0, "laser": 0.0, "fire": 0.0, "magnet": 0.0, "speed": 0.0}
+var timers := {"slow": 0.0, "laser": 0.0, "fire": 0.0, "magnet": 0.0, "speed": 0.0, "chaos": 0.0, "numb": 0.0}
 var laser_level := 0
 var laser_perm := false        # canhão perene: só se perde junto com a bola
 var laser_cd := 0.0
@@ -690,7 +752,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_slider(active_slider, sd.position - base_offset)
 			return
 		if state == State.PLAYING or state == State.READY:
-			paddle_x += sd.relative.x * 1.4
+			paddle_x += sd.relative.x * (0.45 if timers.numb > 0.0 else 1.4)
 			_clamp_paddle()
 	elif event.is_action_pressed("ui_accept"):
 		_on_tap()
@@ -896,7 +958,7 @@ func _process(delta: float) -> void:
 	if state == State.PLAYING or state == State.READY:
 		var axis := Input.get_axis("ui_left", "ui_right")
 		if axis != 0.0:
-			paddle_x += axis * KEY_SPEED * delta
+			paddle_x += axis * KEY_SPEED * delta * (0.35 if timers.numb > 0.0 else 1.0)
 		_update_paddle_size(delta)
 
 	if state == State.READY:
@@ -909,7 +971,7 @@ func _process(delta: float) -> void:
 			laser_level = 1 if laser_perm else 0
 		if timers.magnet <= 0.0:
 			_release_stuck()
-		var ball_dt := delta * (0.6 if timers.slow > 0.0 else 1.0) * (SPEED_MULT if timers.speed > 0.0 else 1.0)
+		var ball_dt := delta * (0.6 if timers.slow > 0.0 else 1.0) * (SPEED_MULT if timers.speed > 0.0 else 1.0) * (1.6 if timers.chaos > 0.0 else 1.0)
 		_update_balls(ball_dt)
 		_update_powerups(delta)
 		_update_life_item(delta)
@@ -1223,7 +1285,7 @@ func _random_powerup(exclude_special: bool) -> String:
 
 
 func _powerup_allowed(k: String, exclude_special: bool) -> bool:
-	if exclude_special and (k == "mystery" or k == "skull"):
+	if exclude_special and (k == "mystery" or k == "skull" or k == "chaos" or k == "numb"):
 		return false
 	if k == "gun" and (level < 3 or laser_perm):  # canhão perene só a partir do nível 4
 		return false
@@ -1318,9 +1380,23 @@ func _apply_powerup(kind: String, at: Vector2) -> void:
 			timers.slow = 0.0
 			_popup(at, "TURBO! PONTOS x2", col)
 			_anim("expl_s", above, 90.0, 0.35)
+		"chaos":
+			timers.chaos = TIMER_MAX.chaos
+			timers.slow = 0.0
+			_popup(at, "BOLA DESCONTROLADA!", col)
+			_anim("expl_s", above, 90.0, 0.35)
+			_play("lose", 1.4)
+			return
+		"numb":
+			timers.numb = TIMER_MAX.numb
+			_popup(at, "RAQUETE CONGELADA!", col)
+			_anim("freeze", above, 120.0, 0.6)
+			_play("lose", 1.8)
+			return
 		"slow":
 			timers.slow = TIMER_MAX.slow
 			timers.speed = 0.0
+			timers.chaos = 0.0
 			_popup(at, "CÂMERA LENTA", col)
 			_anim("freeze", above, 120.0, 0.6)
 		"gun":
