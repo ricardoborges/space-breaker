@@ -522,7 +522,7 @@ var music_cur := "main"
 var music_fade := 1.0
 const MUSIC_DB := -9.0
 # ajuste de volume por efeito (sons muito frequentes ficam mais baixos)
-const SFX_DB := {"boss_shot": -8.0, "boss_shield": -4.0, "laser": -9.0, "wall": -6.0, "paddle": 0.0, "hit": -3.0, "metal": -4.0, "magnet": -3.0}
+const SFX_DB := {"boss_shot": -8.0, "laser": -9.0, "wall": -6.0, "paddle": 0.0, "hit": -3.0, "metal": -4.0, "magnet": -3.0}
 
 
 func _ready() -> void:
@@ -1153,16 +1153,6 @@ func _paddle_at(c: Vector2, r: float) -> int:
 		if _circle_hits_rect(c, r, _paddle_rect(who)):
 			return who
 	return -1
-
-
-## Raquetes dentro da faixa horizontal [x0, x1] (raio do chefe).
-func _paddles_in_x(x0: float, x1: float) -> Array:
-	var hit: Array = []
-	for who in _paddle_ids():
-		var pr := _paddle_rect(who)
-		if pr.position.x < x1 and pr.end.x > x0:
-			hit.append(who)
-	return hit
 
 
 func _brick_id() -> int:
@@ -2334,10 +2324,7 @@ func _build_sounds() -> void:
 		"magnet": _tone(180.0, 0.12, 0.35, "square"),
 		"warp": _tone(120.0, 0.5, 0.3, "sweep_up"),
 		"boss_alarm": _tone(300.0, 0.8, 0.4, "square"),
-		"boss_charge": _tone(150.0, 1.2, 0.35, "sweep_up"),
-		"boss_beam": _tone(90.0, 0.9, 0.45, "sweep_down"),
 		"boss_shot": _tone(500.0, 0.12, 0.25, "sweep_down"),
-		"boss_shield": _tone(220.0, 0.5, 0.3, "sweep_up"),
 		"boss_explode": _tone(70.0, 1.5, 0.5, "sweep_down"),
 	}
 	# áudio gerado pela ElevenLabs (tools/generate_audio.py) substitui o sintetizado
