@@ -107,19 +107,16 @@ jobs:
 
       - name: Importar projeto e exportar APK
         run: |
-          TAG="${{ steps.meta.outputs.tag }}"
           mkdir -p build
           ~/.local/bin/godot --headless --import --quit
-          ~/.local/bin/godot --headless --export-debug "Android" "build/SpaceBreaker-${TAG}.apk"
-          cp "build/SpaceBreaker-${TAG}.apk" build/SpaceBreaker.apk
+          ~/.local/bin/godot --headless --export-debug "Android" build/SpaceBreaker.apk
           ls -lh build/
 
       - name: Verificar assinatura do APK
         run: |
-          TAG="${{ steps.meta.outputs.tag }}"
           SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           APKSIGNER=$(find "$SDK_PATH/build-tools" -name apksigner | sort -V | tail -n 1)
-          "$APKSIGNER" verify --verbose "build/SpaceBreaker-${TAG}.apk"
+          "$APKSIGNER" verify --verbose build/SpaceBreaker.apk
 
       - name: Publicar GitHub Release
         env:
@@ -130,12 +127,12 @@ jobs:
         run: |
           TITLE="${CUSTOM_TITLE:-$TAG}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "build/SpaceBreaker-${TAG}.apk" build/SpaceBreaker.apk --clobber
+            gh release upload "$TAG" build/SpaceBreaker.apk --clobber
           elif [[ -n "$CUSTOM_NOTES" ]]; then
-            gh release create "$TAG" "build/SpaceBreaker-${TAG}.apk" build/SpaceBreaker.apk \
+            gh release create "$TAG" build/SpaceBreaker.apk \
               --target "${GITHUB_SHA}" --title "$TITLE" --notes "$CUSTOM_NOTES"
           else
-            gh release create "$TAG" "build/SpaceBreaker-${TAG}.apk" build/SpaceBreaker.apk \
+            gh release create "$TAG" build/SpaceBreaker.apk \
               --target "${GITHUB_SHA}" --title "$TITLE" --generate-notes
           fi
 
@@ -143,5 +140,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SpaceBreaker-${{ steps.meta.outputs.tag }}
-          path: build/SpaceBreaker-${{ steps.meta.outputs.tag }}.apk
+          path: build/SpaceBreaker.apk
           retention-days: 14
