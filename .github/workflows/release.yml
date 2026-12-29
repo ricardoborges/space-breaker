@@ -1,0 +1,147 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag da release (ex: v0.7.3). Se vazio, usa a versão de export_presets.cfg."
+        required: false
+        default: ""
+      title:
+        description: "Título da release (opcional)"
+        required: false
+        default: ""
+      notes:
+        description: "Notas da release (opcional; se vazio, gera automaticamente)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.7.2"
+  GODOT_TAG: "4.7.2-stable"
+
+jobs:
+  release-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolver tag da release
+        id: meta
+        run: |
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${{ inputs.tag }}" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            VER=$(grep -E '^version/name=' export_presets.cfg | cut -d'"' -f2)
+            TAG="v${VER}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "Tag selecionada: ${TAG}"
+
+      - name: Cache Godot e templates Android
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/bin/godot
+            ~/.local/share/godot/export_templates/4.7.2.stable
+          key: godot-${{ env.GODOT_TAG }}-android-v1
+
+      - name: Instalar Godot ${{ env.GODOT_TAG }} e templates Android
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot-dl ~/.local/bin ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          curl -fSL "https://github.com/godotengine/godot-builds/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_linux.x86_64.zip" \
+            -o /tmp/godot-dl/godot.zip
+          curl -fSL "https://github.com/godotengine/godot-builds/releases/download/${GODOT_TAG}/Godot_v${GODOT_TAG}_export_templates.tpz" \
+            -o /tmp/godot-dl/templates.tpz
+          unzip -o /tmp/godot-dl/godot.zip -d /tmp/godot-dl
+          mv "/tmp/godot-dl/Godot_v${GODOT_TAG}_linux.x86_64" ~/.local/bin/godot
+          chmod +x ~/.local/bin/godot
+          unzip -o -j /tmp/godot-dl/templates.tpz "templates/android_*" "templates/version.txt" \
+            -d ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable/
+          rm -rf /tmp/godot-dl
+
+      - name: Configurar Android SDK, debug.keystore e Godot
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p ~/.android ~/.config/godot
+          if [[ -n "$KEYSTORE_B64" ]]; then
+            echo "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+          else
+            keytool -genkeypair -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          JAVA_PATH="${JAVA_HOME:-/usr/lib/jvm/temurin-21-jdk-amd64}"
+          cat > ~/.config/godot/editor_settings-4.7.tres <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${SDK_PATH}"
+          export/android/java_sdk_path = "${JAVA_PATH}"
+          export/android/debug_keystore = "${HOME}/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Importar projeto e exportar APK
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          mkdir -p build
+          ~/.local/bin/godot --headless --import --quit
+          ~/.local/bin/godot --headless --export-debug "Android" "build/SpaceBreaker-${TAG}.apk"
+          cp "build/SpaceBreaker-${TAG}.apk" build/SpaceBreaker.apk
+          ls -lh build/
+
+      - name: Verificar assinatura do APK
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(find "$SDK_PATH/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose "build/SpaceBreaker-${TAG}.apk"
+
+      - name: Publicar GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          CUSTOM_TITLE: ${{ inputs.title }}
+          CUSTOM_NOTES: ${{ inputs.notes }}
+        run: |
+          TITLE="${CUSTOM_TITLE:-$TAG}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "build/SpaceBreaker-${TAG}.apk" build/SpaceBreaker.apk --clobber
+          elif [[ -n "$CUSTOM_NOTES" ]]; then
+            gh release create "$TAG" "build/SpaceBreaker-${TAG}.apk" build/SpaceBreaker.apk \
+              --target "${GITHUB_SHA}" --title "$TITLE" --notes "$CUSTOM_NOTES"
+          else
+            gh release create "$TAG" "build/SpaceBreaker-${TAG}.apk" build/SpaceBreaker.apk \
+              --target "${GITHUB_SHA}" --title "$TITLE" --generate-notes
+          fi
+
+      - name: Anexar APK ao workflow run
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpaceBreaker-${{ steps.meta.outputs.tag }}
+          path: build/SpaceBreaker-${{ steps.meta.outputs.tag }}.apk
+          retention-days: 14
